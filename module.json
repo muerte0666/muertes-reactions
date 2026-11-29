@@ -1,0 +1,16 @@
+{
+  "id":"muertes-reactions",
+  "title":"Muerte's Reactions",
+  "description":"PF2e reaction opportunities, restricted reaction pools, initiative grants and mythic reminders for Foundry VTT V14.",
+  "version":"14.0.12",
+  "authors":[{"name":"Muerte"}],
+  "compatibility":{"minimum":"14.360","maximum":"14"},
+  "relationships":{"systems":[{"id":"pf2e","type":"system","compatibility":{"minimum":"8.1.2"}}]},
+  "esmodules":["scripts/main.js"],
+  "styles":["styles/reactions.css"],
+  "languages":[{"lang":"en","name":"English","path":"languages/en.json"}],
+  "socket":true,
+  "license":"APACHE-2.0.txt",
+  "readme":"README.md",
+  "changelog":"CHANGELOG.md"
+}

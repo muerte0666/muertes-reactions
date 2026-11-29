@@ -1,0 +1,264 @@
+import {ID,chatPill,initialState,refreshTurn,refreshEnemyTurn,poolDefinitions,eligiblePools,spend,reactionData,restriction,clone,items,slug,escape,frequencyAvailable,frequencyWindow,reconcileState,incapacitated} from './core.js';
+import {profile,isReaction} from './catalog.js';
+import {SHARE_LIFE,createShareLifeLink,shareLifeInRange,shareLifeLink} from './share-life.js';
+export const activeGM=()=>game.user?.id===game.users.activeGM?.id;
+export const enabled=()=>Boolean(game.mrx?.enabled&&game.settings.get(ID,'enabled'));
+export const settings=()=>({base:game.settings.get(ID,'baseReactions'),initial:game.settings.get(ID,'initialReactions'),pools:game.settings.get(ID,'customPools'),now:game.time.worldTime});
+export const epoch=combat=>`${combat?.id}:${combat?.flags?.[ID]?.epoch??'initial'}`;
+export const turnKey=combat=>`${epoch(combat)}:${combat.round}:${combat.turn}:${combat.combatant?.id}`;
+let chain=Promise.resolve();
+export function serialize(task){const operation=chain.then(task);chain=operation.catch(e=>console.error("Muerte's Reactions",e));return operation;}
+export function stateOf(c){const stored=c?.flags?.[ID]?.state;return stored?.epoch===epoch(c.parent??game.combat)?reconcileState(stored,c.actor,settings()):initialState(c.actor,settings(),epoch(c.parent??game.combat));}
+export function reactionOf(item){return {...reactionData(item),mentalOnly:!reactionData(item).traits.some(t=>['manipulate','move','attack'].includes(t))&&reactionData(item).traits.includes('mental')};}
+export function promptsMuted(c,item){
+  const combat=c.parent??game.combat;
+  const mute=c.flags?.[ID]?.promptMutes?.[item.id];
+  return mute?.epoch===epoch(combat)&&combat.round<mute.untilRound;
+}
+export function cannotReact(c){
+  const token=c?.token,doc=token?.document??token,object=doc?.object??token;
+  return Boolean(c?.hidden||c?.defeated||c?.isDefeated||doc?.hidden||
+    object?.isVisible===false||object?.visible===false||
+    doc?.isDead||object?.isDead||doc?.isDefeated||object?.isDefeated||
+    incapacitated(c?.actor,doc)||incapacitated(c?.actor,object));
+}
+export function available(c,item){
+  if(!c?.actor||!item||cannotReact(c))return false;
+  if(slug(item)===SHARE_LIFE&&!shareLifeLink(c.actor))return false;
+  return frequencyAvailable(item,game.time.worldTime,c.actor.flags?.[ID]?.uses??{})&&eligiblePools(stateOf(c),c.actor,reactionOf(item)).length>0&&(!profile(item).mythicCost||Number(c.actor.system?.resources?.mythicPoints?.value)>0);
+}
+export async function saveState(c,state){await c.setFlag(ID,'state',state);try{await syncIndicator(c);}catch(error){console.warn("Muerte's Reactions — indicator",error);}Hooks.callAll('muertes-reactions.stateChanged',c,state);}
+export async function initializeCombat(combat){
+  if(!activeGM()||!enabled())return;
+  if(!combat.flags?.[ID]?.epoch)await combat.setFlag(ID,'epoch',foundry.utils.randomID());
+  for(const c of combat.combatants)if(c.actor&&c.flags?.[ID]?.state?.epoch!==epoch(combat))await saveState(c,initialState(c.actor,settings(),epoch(combat)));
+}
+export async function advanceTurn(combat){
+  if(!activeGM()||!enabled()||!combat.started)return;
+  const key=turnKey(combat);
+  if(combat.flags?.[ID]?.lastAdvanced===key)return;
+  await initializeCombat(combat);
+  for(const c of combat.combatants){
+    if(!c.actor)continue;
+    let state=stateOf(c);
+    if(c.id===combat.combatant?.id)state=refreshTurn(state,c.actor,settings(),key);
+    state=refreshEnemyTurn(state,c.actor,combat.combatant?.actor,key);
+    await saveState(c,state);
+  }
+  await combat.setFlag(ID,'lastAdvanced',key);
+}
+export async function syncIndicator(c){
+  if(!game.settings.get(ID,'showIndicators')||!c.actor)return;
+  const state=stateOf(c),count=state.pools.reduce((n,p)=>n+p.remaining,0);
+  const total=state.pools.reduce((n,p)=>n+p.count,0),status=count===0?'spent':count<total?'partial':'ready';
+  const existing=items(c.actor).filter(i=>i.flags?.[ID]?.indicator===c.uuid);
+  const description=`<p>${state.pools.map(p=>`${escape(p.label)}: ${p.remaining}/${p.count}`).join('<br>')}</p><p>Restricted pools are usable only for their listed reactions. Conditions can prevent use.</p>`;
+  const system={slug:'muertes-available-reactions',description:{value:description},duration:{value:-1,unit:'encounter',expiry:null},start:{value:game.time.worldTime,initiative:null},level:{value:1},tokenIcon:{show:true},traits:{value:[]},rules:[],badge:{type:'counter',value:count,min:0,labels:null},unidentified:false};
+  const data={name:count?`Available Reactions (${count})`:'Reaction Used — None Remaining',type:'effect',img:game.settings.get(ID,'reactionIcon')||`modules/${ID}/icons/reaction-${status}.webp`,flags:{[ID]:{indicator:c.uuid}},system};
+  const indicator=existing[0];
+  if(!indicator){
+    await c.actor.createEmbeddedDocuments('Item',[data]);
+  }else if(indicator.name!==data.name||indicator.img!==data.img||indicator.system?.description?.value!==description||indicator.system?.badge?.value!==count){
+    if(c.actor.isToken)await c.actor.updateEmbeddedDocuments('Item',[{_id:indicator.id,name:data.name,img:data.img,'system.description.value':description,'system.badge.value':count}]);
+    else await indicator.update(data);
+  }
+  for(const i of existing.slice(1))await i.delete();
+}
+export async function clearIndicators(combat){
+  if(!activeGM())return;
+  for(const c of combat.combatants??[])for(const i of items(c.actor).filter(i=>i.flags?.[ID]?.indicator===c.uuid))await i.delete();
+}
+export async function consume(c,item,options={}){
+  if(!activeGM())throw Error('The active GM must resolve reaction use.');
+  if(cannotReact(c))throw Error('Dead or unconscious creatures cannot react; hidden, non-visible, or defeated tokens cannot react either.');
+  if(slug(item)===SHARE_LIFE){
+    const link=shareLifeLink(c.actor,undefined,options.shareLifeId);
+    if(!link)throw Error('This Share Life link has expired or ended.');
+    if(!shareLifeInRange(c.token,link.partnerToken))throw Error('The linked creature is outside 60 feet.');
+  }
+  const noResource=options.nativeFrequencySpent?eligiblePools(stateOf(c),c.actor,reactionOf(item)).length===0:!available(c,item);
+  if(!options.free&&noResource)throw Error(restriction(c.actor,reactionOf(item))??'No eligible reaction or required resource remains.');
+  if(options.free&&(restriction(c.actor,reactionOf(item))||!frequencyAvailable(item,game.time.worldTime)))throw Error('This free action is unavailable.');
+  const state=stateOf(c);
+  const data=reactionOf(item);
+  const next=options.free?clone(state):spend(state,c.actor,data,{triggerId:options.triggerId,poolId:options.poolId,now:game.time.worldTime});
+  if(options.free){if(options.triggerId&&state.usedTriggers.includes(options.triggerId))throw Error('This trigger was already used.');if(options.triggerId)next.usedTriggers.push(options.triggerId);next.revision++;}
+  const p=profile(item),actor=c.actor;
+  // PF2e's self effect supplies the Constitution-based THP and native expiry.
+  let selfEffect;
+  if(p.id==='victorious-vigor'){
+    const uuid=item.system?.selfEffect?.uuid??'Compendium.pf2e.feat-effects.Item.Effect: Victorious Vigor';
+    const effect=await fromUuid(uuid);
+    if(!effect)throw Error('Unable to load Effect: Victorious Vigor.');
+    selfEffect=effect.toObject();delete selfEffect._id;
+    selfEffect.system??={};selfEffect.system.start={value:game.time.worldTime,initiative:c.initiative??null};
+  }
+  const mythic=Number(actor.system?.resources?.mythicPoints?.value??0);
+  if(p.mythicCost&&mythic<p.mythicCost)throw Error('Not enough Mythic Points.');
+  const frequency=clone(item.system?.frequency);
+  const actorPatch={};
+  const oldUses=clone(actor.flags?.[ID]?.uses??{}),uses=clone(oldUses);
+  const previous=uses[item.uuid];
+  const seconds=frequencyWindow(item)?.seconds??86400;
+  const within=previous&&game.time.worldTime-previous.at<seconds;
+  const count=within?previous.count+1:1;
+  uses[item.uuid]={at:within?previous.at:game.time.worldTime,count};
+  actorPatch[`flags.${ID}.uses`]=uses;
+  if(p.mythicCost)actorPatch['system.resources.mythicPoints.value']=mythic-p.mythicCost;
+  let actorChanged=false,itemChanged=false,createdEffects=[];
+  try{
+    await actor.update(actorPatch);actorChanged=true;
+    if(typeof frequency?.value==='number'&&!options.nativeFrequencySpent){await item.update({'system.frequency.value':frequency.value-1});itemChanged=true;}
+    if(selfEffect)createdEffects=await actor.createEmbeddedDocuments('Item',[selfEffect]);
+    await saveState(c,next);
+  }catch(error){
+    if(createdEffects.length)await actor.deleteEmbeddedDocuments('Item',createdEffects.map(e=>e.id));
+    if(actorChanged)await actor.update({[`flags.${ID}.uses`]:oldUses,...(p.mythicCost?{'system.resources.mythicPoints.value':mythic}:{})});
+    if(itemChanged)await item.update({'system.frequency.value':frequency.value});
+    throw error;
+  }
+  const spent=options.free?null:next.history.at(-1);
+  const receipt=spent?{combatId:c.parent.id,combatantId:c.id,turn:turnKey(c.parent),epoch:next.epoch,revision:spent.revision,undone:false}:null;
+  if(game.settings.get(ID,'postUsedMessages'))await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor,token:c.token}),content:`<section class="mrx-chat">${chatPill()}<strong>${escape(actor.name)}</strong> used @UUID[${item.uuid}]{${escape(item.name)}}.${p.mythicCost?' Spent 1 Mythic Point.':''}<p>${p.id==='nimble-dodge'?'Nimble Dodge grants +2 circumstance AC against the next incoming attack.':'Resolve the reaction’s effects and any reroll using its rules.'}</p>${receipt?'<button type="button" class="mrx-undo" data-mrx-undo title="Restore this spent reaction only; other costs are unchanged"><i class="fas fa-rotate-left" aria-hidden="true"></i> Undo</button>':''}</section>`,whisper:recipients(actor),flags:{[ID]:{resolved:true,receipt}}});
+  return next;
+}
+export function recipients(actor){
+  const ids=game.users.filter(u=>u.isGM||actor.testUserPermission(u,'OWNER')).map(u=>u.id);
+  return [...new Set(ids)];
+}
+export async function requestUse(promptId,index=0,pass=false,muteRounds){
+  if(!game.users.activeGM)throw Error('A GM must be connected to resolve reaction use.');
+  return ChatMessage.create({content:'<p>Reaction request sent to the GM.</p>',whisper:[...new Set([...game.users.filter(u=>u.isGM).map(u=>u.id),game.user.id])],flags:{[ID]:{request:{promptId,index,pass,...(muteRounds===undefined?{}:{muteRounds})}}}});
+}
+export async function resolveRequest(message){
+  if(!activeGM()||!enabled())return;
+  const request=message.flags?.[ID]?.request;if(!request||message.flags?.[ID]?.resolved)return;
+  let confirmedUse=false;
+  try{
+    if(request.shareLife){
+      const content=await createShareLifeLink(request.shareLife,message.author);
+      await message.update({content,[`flags.${ID}.resolved`]:true});
+      return;
+    }
+    if(request.undoId){await undoReaction(request.undoId,message.author);await message.update({content:`<p>Reaction restored.</p>${chatPill()}`,[`flags.${ID}.resolved`]:true});return;}
+    if(request.manual){
+      const c=game.combats.get(request.combatId)?.combatants.get(request.combatantId);
+      if(!c?.parent?.started||request.turn!==turnKey(c.parent))throw Error('This manual request has expired.');
+      if(!message.author?.isGM&&!c.actor.testUserPermission(message.author,'OWNER'))throw Error('You do not own the reacting actor.');
+      if(request.manual==='restore'){
+        if(!message.author?.isGM)throw Error('Only a GM can restore reactions.');
+        await restoreReaction(c,undefined,{allowBaseCorrection:true});
+      }else if(request.manual==='spend'){
+        const item=c.actor.items.get(request.itemId);
+        if(!item||!isReaction(item))throw Error('Select a reaction owned by this actor.');
+        await consume(c,item,{triggerId:`manual:${message.id}`});
+      }else throw Error('Invalid manual request.');
+      await message.update({content:`<p>Reaction ${request.manual==='restore'?'restored':'spent'} for ${escape(c.actor.name)}.</p>`,[`flags.${ID}.resolved`]:true});return;
+    }
+    const prompt=game.messages.get(request.promptId),card=prompt?.flags?.[ID]?.prompt;
+    if(!card||!prompt.author?.isGM)throw Error('This reaction prompt is invalid.');
+    const combat=game.combats.get(card.combatId),c=combat?.combatants.get(card.combatantId);
+    if(!combat?.started||!c?.actor)throw Error('The encounter or reacting actor is no longer available.');
+    if(!message.author?.isGM&&!c.actor.testUserPermission(message.author,'OWNER'))throw Error('You do not own the reacting actor.');
+    if(card.turn!==turnKey(combat))throw Error('This reaction opportunity has expired.');
+    if(card.used||card.passed)throw Error('This trigger has already been resolved.');
+    if(request.pass){
+      await prompt.update({[`flags.${ID}.prompt.passed`]:true,content:prompt.content+'<p class="mrx-passed">Passed � GM may proceed.</p>'});
+      await message.update({content:'<p>Reaction passed.</p>',[`flags.${ID}.resolved`]:true});return;
+    }
+    const entry=card.entries[request.index];if(!entry)throw Error('Invalid reaction selection.');
+    const item=c.actor.items.get(entry.itemId);if(!item)throw Error('This actor no longer has that reaction.');
+    if(card.mutedEntries?.[request.index])throw Error(game.i18n.localize('MRX.AlreadyMuted'));
+    if(Object.hasOwn(request,'muteRounds')){
+      const rounds=request.muteRounds;
+      if(!Number.isInteger(rounds)||rounds<1||rounds>99)throw Error(game.i18n.localize('MRX.InvalidMuteRounds'));
+      const untilRound=combat.round+rounds;
+      await c.setFlag(ID,'promptMutes',{
+        ...c.flags?.[ID]?.promptMutes,[item.id]:{epoch:epoch(combat),untilRound}
+      });
+      const mutedEntries={...card.mutedEntries,[request.index]:true};
+      const status=escape(game.i18n.format('MRX.MutedUntil',{ability:item.name,round:untilRound}));
+      await prompt.update({
+        [`flags.${ID}.prompt.mutedEntries`]:mutedEntries,
+        [`flags.${ID}.prompt.passed`]:card.entries.every((_entry,index)=>mutedEntries[index]),
+        content:`${prompt.content}<p class="mrx-passed">${status}</p>`
+      });
+      await message.update({content:`<p>${status}</p>`,[`flags.${ID}.resolved`]:true});
+      return;
+    }
+    if(cannotReact(c))throw Error('Dead or unconscious creatures cannot react; hidden, non-visible, or defeated tokens cannot react either.');
+    let dodge;
+    if(slug(item)==='nimble-dodge'){
+      if(items(c.actor).some(i=>slug(i)==='encumbered'))throw Error('Nimble Dodge requires you to be unencumbered.');
+      const targetUuid=c.token?.uuid;
+      const alreadyRolled=targetUuid&&prompt.timestamp&&Array.from(game.messages.values()).some(attack=>
+        attack.timestamp>=prompt.timestamp&&['attack-roll','spell-attack-roll'].includes(attack.flags?.pf2e?.context?.type)&&
+        (attack.target?.token?.uuid??attack.flags.pf2e.context.target?.token)===targetUuid);
+      if(alreadyRolled)throw Error('The attack has already been rolled.');
+      [dodge]=await c.actor.createEmbeddedDocuments('Item',[{
+        name:'Nimble Dodge',type:'effect',img:item.img,
+        system:{
+          slug:'effect-mrx-nimble-dodge',duration:{value:1,unit:'rounds',expiry:'turn-start'},
+          start:{value:game.time.worldTime,initiative:combat.combatant?.initiative??null},
+          rules:[{key:'FlatModifier',selector:'ac',type:'circumstance',value:2}]
+        },
+        flags:{[ID]:{nimbleDodge:true,targetUuid,activatedAt:Date.now()}}
+      }]);
+      if(!dodge)throw Error('Foundry did not apply the Nimble Dodge effect.');
+    }
+    if(slug(item)===SHARE_LIFE&&!entry.shareLifeId)throw Error('This Share Life opportunity has expired.');
+    try{await consume(c,item,{triggerId:card.eventId,free:entry.free,shareLifeId:entry.shareLifeId});}catch(error){if(dodge)await dodge.delete();throw error;}
+    await prompt.update({[`flags.${ID}.prompt.used`]:true,content:prompt.content+'<p class="mrx-resolved">Reaction used.</p>'});
+    confirmedUse=true;
+    if(game.settings.get(ID,'postAbilityCard'))await item.toMessage({flags:{[ID]:{abilityCard:true}}}, {rollMode:'gmroll'});
+
+  }catch(error){
+    const status=confirmedUse?'Reaction used, but the ability card could not be posted':'Reaction not used';
+    await message.update({content:`<section class="mrx-chat">${chatPill()}<p>${status}. ${escape(error.message)}</p></section>`,[`flags.${ID}.resolved`]:true});
+    return;
+  }
+  if(confirmedUse)await message.delete();
+}
+export async function correctPool(c,poolId,value){
+  if(!game.user.isGM)throw Error('Only the GM can correct reaction pools.');
+  const state=clone(stateOf(c)),p=state.pools.find(p=>p.id===poolId);
+  if(!p||!Number.isInteger(value)||value<0||value>p.count)throw Error('Invalid remaining reaction count.');
+  p.remaining=value;state.revision++;await saveState(c,state);
+}
+
+export async function restoreReaction(c,revision,{allowBaseCorrection=false}={}){
+  if(!activeGM())throw Error('The active GM must restore reactions.');
+  const state=clone(stateOf(c));
+  // Restore the most recently spent pool, preserving restricted pool eligibility.
+  const history=[...state.history].reverse().find(h=>!h.restored&&(revision===undefined||h.revision===revision)&&state.pools.some(p=>p.id===h.poolId&&p.remaining<p.count));
+  const pool=state.pools.find(p=>p.id===(history?.poolId??(allowBaseCorrection?'base':null))&&p.remaining<p.count);
+  if(!pool)throw Error('No spent reaction in the current history. Use Manager counts for other corrections.');
+  pool.remaining++;
+  if(history){
+    state.history.find(h=>h.revision===history.revision).restored=true;
+    state.usedTriggers=state.usedTriggers.filter(id=>id!==history.triggerId);
+  }
+  state.revision++;await saveState(c,state);return state;
+}
+export async function requestManual(action,c,item){
+  if(!game.users.activeGM)throw Error('A GM must be connected.');
+  if(!c?.parent?.started)throw Error('Select an actor in an active encounter.');
+  if(!game.user.isGM&&!c.actor.testUserPermission(game.user,'OWNER'))throw Error('You do not own this actor.');
+  if(action==='restore'&&!game.user.isGM)throw Error('Only a GM can restore reactions.');
+  return ChatMessage.create({content:'<p>Manual reaction request sent.</p>',whisper:[...new Set([...game.users.filter(u=>u.isGM).map(u=>u.id),game.user.id])],flags:{[ID]:{request:{manual:action,combatId:c.parent.id,combatantId:c.id,turn:turnKey(c.parent),itemId:item?.id}}}});
+}
+
+export async function requestUndo(resultId){
+  if(!game.user.isGM)throw Error('Only a GM can undo reaction use.');
+  if(!game.users.activeGM)throw Error('A GM must be connected.');
+  return ChatMessage.create({content:'<p>Reaction undo requested.</p>',whisper:game.users.filter(u=>u.isGM).map(u=>u.id),flags:{[ID]:{request:{undoId:resultId}}}});
+}
+export async function undoReaction(resultId,user){
+  if(!activeGM()||!user?.isGM)throw Error('Only a GM can undo reaction use.');
+  const result=game.messages.get(resultId),receipt=result?.flags?.[ID]?.receipt;
+  if(!result?.author?.isGM||!receipt||receipt.undone)throw Error('This result cannot be undone or was already restored.');
+  const combat=game.combats.get(receipt.combatId),c=combat?.combatants.get(receipt.combatantId);
+  if(!combat?.started||!c?.actor||receipt.turn!==turnKey(combat)||receipt.epoch!==stateOf(c).epoch)throw Error('This result has expired. Use the restore command or Manager for a later correction.');
+  await restoreReaction(c,receipt.revision);
+  await result.update({[`flags.${ID}.receipt.undone`]:true,content:result.content.replace(/<button\b[^>]*data-mrx-undo[^>]*>[\s\S]*?<\/button>/g,'<span class="mrx-resolved">Reaction restored.</span>')});
+}

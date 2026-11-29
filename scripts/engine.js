@@ -1,0 +1,191 @@
+import {ID,chatPill,slug,traits,items,escape,allied,enemies,eligiblePools,frequencyAvailable,incapacitated,restriction} from './core.js';
+import {referenceDetectors} from './reference-detectors.js';
+import {beginDetectors,endDetectors,getEnemyDistance,canReachEnemy} from './detector-context.js';
+import {actorReactions,profile,triggerMatches,triggerFamily,referenceCatalog,strip,validateHomebrew,triggerRejection} from './catalog.js';
+import {available,stateOf,turnKey,recipients,enabled,activeGM,serialize,consume,reactionOf,promptsMuted,cannotReact} from './state-service.js';
+import {SHARE_LIFE,shareLifeInRange,shareLifeLink} from './share-life.js';
+const processed=new Set();
+export const diagnostics=[];
+export function trace(stage,event,details={}){
+  if(!game.settings.get(ID,'debugLogging'))return;
+  const position=t=>{const d=t?._mrxPosition??t?.document??t;return d?{uuid:t.uuid,x:d.x,y:d.y,elevation:d.elevation}:null;};
+  const row={sourcePosition:position(event?.token),targetPosition:position(event?.targetToken),at:new Date().toISOString(),stage,event:event?.id,kind:event?.kind,actor:event?.actor?.uuid,target:event?.target?.uuid,outcome:event?.outcome,traits:event?.traits,damageTypes:event?.damageTypes,...details};
+  diagnostics.push(row);if(diagnostics.length>2000)diagnostics.shift();
+  console.debug("Muerte's Reactions",row);
+}
+export function exportDiagnostics(){foundry.utils.saveDataToFile(JSON.stringify({version:game.modules?.get(ID)?.version,entries:diagnostics},null,2),'application/json','muertes-reactions-debug.json');}
+
+const prompted=new Set();
+export function normalizeMessage(message){
+  const f=message.flags?.pf2e??{},context=f.context??{},applied=f.appliedDamage;
+  const resolve=uuid=>uuid&&globalThis.fromUuidSync?.(uuid);
+  const originItem=resolve(f.origin?.uuid),originActor=originItem?.actor??resolve(f.origin?.actor);
+  const activeTokens=originActor?.getActiveTokens?.()??[];
+  const sourceToken=originActor?.token??(activeTokens.length===1?activeTokens[0]:undefined);
+  const originMessage=f.origin?.messageId?game.messages?.get(f.origin.messageId):undefined;
+  const effectItem=originItem??message.item;
+  const targetToken=message.target?.token??resolve(context.target?.token)??resolve(f.target?.token);
+  const targetActor=message.target?.actor??targetToken?.actor??resolve(context.target?.actor)??resolve(f.target?.actor);
+  const actorToken=message.token??resolve(context.token)??message.actor?.getActiveTokens?.()[0]?.document;
+  const effectTraits=[...new Set([...traits(effectItem),...(effectItem?.castingTraits??[]),...(context.traits??[]).map(t=>t.name??t),...(context.options??[]).filter(t=>t.startsWith('item:trait:')).map(t=>t.slice(11))])];
+  const damageTypes=[...new Set([...(applied?.damage?.instances??[]).map(i=>i.type),...(originMessage?.rolls??message.rolls??[]).flatMap(r=>(r.instances??[]).map(i=>i.type)),...Object.values(effectItem?.system?.damageRolls??{}).map(i=>i.damageType),effectItem?.system?.damage?.damageType].filter(Boolean))];
+  const kinds={'attack-roll':'attack','spell-attack-roll':'attack','saving-throw':'save','skill-check':'skill','perception-check':'perception','damage-roll':'damage','spell-cast':'spell'};
+  const kind=applied?(applied.isReverted?'ignored':applied.isHealing?'healing':'damage'):kinds[context.type]??(!context.type&&message.item?.type==='spell'?'spell':'action');
+  return {id:f.origin?.messageId?`ChatMessage.${f.origin.messageId}`:message.uuid??message.id,kind,actor:applied?originActor:message.actor,target:applied?message.actor:targetActor,item:applied?originItem:message.item,token:applied?(sourceToken?.document??sourceToken):actorToken,targetToken:applied?message.token:targetToken,outcome:context.outcome,traits:effectTraits,damageTypes,message,applied:Boolean(applied),zeroHP:Boolean(applied&&!applied.isHealing&&message.actor?.system?.attributes?.hp?.value===0),amount:message.rolls?.[0]?.total??0};
+}
+function enabledRule(id){return !(game.settings.get(ID,'disabledReactions')??[]).includes(id);}
+export function withinTriggerRange(p,e,c){
+  if(p.id===SHARE_LIFE)return shareLifeInRange(c.token,e.targetToken);
+  const t=p.trigger.toLowerCase().replace(/’/g,"'");
+  const range=/within (\d+) feet/.exec(t),source=c.token;
+  const target=(/ally|companion/.test(t)||triggerFamily(p.trigger,p.id)==='death')&&e.targetToken?e.targetToken:e.token;
+  if(range&&getEnemyDistance(source,target)>Number(range[1]))return false;
+  if(/adjacent/.test(t)&&getEnemyDistance(source,target)>5)return false;
+  if(/\b(?:within|in) (?:your|their|its|the [a-z -]+\'s) reach/.test(t)&&!canReachEnemy(target,source,c.actor))return false;
+  return true;
+}
+function requirementsPass(requirements,event,owner){
+  return (requirements??[]).every(r=>{
+    const actor=r.subject==='owner'?owner:r.subject==='target'?event.target:event.actor;
+    if(r.kind==='effect')return items(actor).some(i=>i.type==='effect'&&slug(i)===r.slug);
+    if(r.kind==='held')return items(actor).some(i=>(i.handsHeld??i.system?.equipped?.handsHeld??0)>0&&(!r.slug||slug(i)===r.slug)&&(!r.trait||traits(i).includes(r.trait)));
+    return false;
+  });
+}
+export async function processEvent(event){
+  if(!activeGM()||!enabled()||!game.combat?.started)return;
+  if(event.kind==='ignored'||(event.message?.flags?.pf2e?.context?.options??[]).includes('ignore-reaction'))return;
+  const key=`${event.id}:${event.movementSegment??''}:${event.kind}:${event.applied?'applied':'roll'}:${event.target?.uuid??''}:${event.outcome??''}:${(event.traits??[]).join(',')}:${(event.damageTypes??[]).join(',')}`;
+  if(processed.has(key))return;
+  processed.add(key);if(processed.size>5000)processed.delete(processed.values().next().value);
+  trace('event',event);
+  const groups=new Map();
+  function collect({combatant:c,item,needTarget=false,free=false}){
+    if(!c?.actor||!item||promptsMuted(c,item)||cannotReact(c))return;
+    const strikeReaction=['reactive-strike','attack-of-opportunity'].includes(slug(item));
+    if(strikeReaction&&(incapacitated(event.actor,event.token)||incapacitated(event.target,event.targetToken)))return;
+    if(strikeReaction&&event.kind==='action'&&event.traits?.includes('move')&&!event.traits.includes('manipulate'))return;
+    if(event.kind==='attack'&&event.targetToken?.uuid&&c.token?.uuid&&event.target?.uuid===c.actor.uuid&&event.targetToken.uuid!==c.token.uuid)return;
+    
+    const candidate=profile(item);
+    if(event.message&&!event.applied&&triggerFamily(candidate.trigger,candidate.id)==='zero-hp'){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Waiting for damage application'});return;}
+    const reason=triggerRejection(candidate,event,c.actor);
+    if(reason){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason});return;}
+    if(!enabledRule(slug(item)))return;
+    if(prompted.has(`${event.id}:${c.id}:${item.id}`)){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Duplicate prompt suppressed'});return;}
+    if(slug(item)==='recall-spell'&&!enemies(c.actor,event.actor))return;
+    if(!free&&!available(c,item)){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'No eligible reaction pool, frequency charge, or Mythic Point',pools:stateOf(c).pools.map(p=>({id:p.id,remaining:p.remaining})),frequency:item.system?.frequency,mythicPoints:c.actor.system?.resources?.mythicPoints?.value});return;}
+    if(event.message?.flags?.pf2e?.appliedDamage?.isReverted)return;
+    if(free&&(restriction(c.actor,reactionOf(item))||!frequencyAvailable(item,game.time.worldTime)))return;
+    const group=groups.get(c.id)??{combatant:c,entries:[]};
+    const shareLife=candidate.id===SHARE_LIFE ? shareLifeLink(c.actor,event.target?.uuid) : null;
+    if(candidate.id===SHARE_LIFE&&(!shareLife||event.targetToken?.uuid!==shareLife.partnerToken.uuid||!withinTriggerRange(candidate,event,c)))return;
+    if(!group.entries.some(e=>slug(e.item)===slug(item)))group.entries.push({item,needTarget,free,...(shareLife&&{shareLifeId:shareLife.id})});
+    groups.set(c.id,group);
+  }
+  const adapter={ruleId:'',available:(c,name)=>{
+    const item=items(c.actor).find(i=>slug(i)===name);
+    return Boolean(item&&available(c,item));
+  },collect};
+  const message=event.message??{id:event.id,actor:event.actor,token:event.token,item:event.item,movementPath:event.movementPath,target:event.target?{actor:event.target,token:event.targetToken}:undefined,flags:{pf2e:{context:{type:event.kind==='move'?'action':event.kind,outcome:event.outcome,options:[]}}}};
+  // Retain reference trigger coverage, but route every candidate through one new counter and prompt path.
+  beginDetectors(adapter);
+  try{
+    for(const [id,detect] of Object.entries(referenceDetectors)){
+      if(!enabledRule(id)||['shield-block','nimble-dodge'].includes(id))continue;
+      for(const c of game.combat.combatants)if(items(c.actor).some(i=>slug(i)===id))trace('reference-check',event,{owner:c.actor.uuid,reaction:id});
+      adapter.ruleId=id;
+      try{await detect(message);}catch(error){diagnostics.push({at:new Date().toISOString(),stage:'detector-error',id,event:key,error:error.message});if(diagnostics.length>2000)diagnostics.shift();}
+    }
+  }finally{endDetectors();}
+  for(const c of game.combat.combatants){
+    if(!c.actor)continue;
+    if(event.kind==='condition'&&event.condition==='frightened'&&getEnemyDistance(c.token,event.token)<=60){const item=items(c.actor).find(i=>slug(i)==='invigorating-fear');if(item)collect({combatant:c,item});}
+    if(event.kind==='effect'&&event.effect==='effect-raise-a-shield'&&allied(c.actor,event.actor)&&getEnemyDistance(c.token,event.token)<=5&&items(c.actor).some(i=>slug(i)==='effect-raise-a-shield')){const item=items(c.actor).find(i=>slug(i)==='shield-wall');if(item)collect({combatant:c,item});}
+    for(const p of actorReactions(c.actor)){
+      if(!enabledRule(p.id)||(referenceDetectors[p.id]&&p.id!=='shield-block'))continue;
+      if(p.id==='shield-block'&&!(c.actor.system?.attributes?.shield?.raised||items(c.actor).some(i=>slug(i)==='effect-raise-a-shield')))continue;
+      if(p.id==='shield-block'&&!(event.damageTypes??[]).some(t=>['physical','bludgeoning','piercing','slashing'].includes(t)))continue;
+      trace('candidate',event,{owner:c.actor.uuid,reaction:p.id});
+      if(p.id==='nimble-dodge')continue;
+      if(!triggerMatches(p,event,c.actor,actor=>getEnemyDistance(c.token,actor.getActiveTokens?.()[0]))){trace('rejected',event,{owner:c.actor.uuid,reaction:p.id,reason:triggerRejection(p,event,c.actor)??'Trigger event, outcome, or actor relationship did not match'});continue;}
+      if(p.id!==SHARE_LIFE&&!withinTriggerRange(p,event,c)){trace('rejected',event,{owner:c.actor.uuid,reaction:p.id,reason:'Outside trigger range or position unavailable'});continue;}
+      collect({combatant:c,item:p.item});
+    }
+    if(game.settings.get(ID,'useHomebrew'))for(const rule of validateHomebrew(game.settings.get(ID,'homebrew'))){
+      const item=items(c.actor).find(i=>slug(i)===rule.itemSlug||i.sourceId===rule.uuid);if(!item)continue;
+      const p={id:rule.id,trigger:rule.trigger};
+      if(triggerMatches(p,event,c.actor)&&requirementsPass([...(rule.requirements??[]),...(rule.ownerRequirements??[]).map(r=>({...r,subject:'owner'}))],event,c.actor)&&(!rule.range||getEnemyDistance(c.token,event.token)<=rule.range))collect({combatant:c,item});
+    }
+  }
+  for(const group of groups.values()){
+    await postPrompt(group,event);
+    for(const e of group.entries)prompted.add(`${event.id}:${group.combatant.id}:${e.item.id}`);
+  }
+  while(prompted.size>10000)prompted.delete(prompted.values().next().value);
+}
+export async function postPrompt({combatant:c,entries},event){
+  const combat=c.parent??game.combat;
+  const existing=[...(game.messages?.values?.()??[])].find(message=>{
+    const p=message.flags?.[ID]?.prompt;
+    return p&&p.combatId===combat.id&&p.combatantId===c.id&&p.eventId===event.id&&p.turn===turnKey(combat);
+  });
+  if(existing){
+    const previous=existing.flags[ID].prompt;
+    if(previous.used||previous.passed)return existing;
+    entries=[...previous.entries.map(e=>({...e,item:items(c.actor).find(i=>i.id===e.itemId)})).filter(e=>e.item),...entries];
+  }
+  entries=entries.filter((e,index,all)=>all.findIndex(other=>slug(other.item)===slug(e.item))===index);
+  const card={combatId:combat.id,combatantId:c.id,eventId:event.id,turn:turnKey(combat),used:false,entries:entries.map(e=>({itemId:e.item.id,free:Boolean(e.free),needTarget:Boolean(e.needTarget),...(e.shareLifeId&&{shareLifeId:e.shareLifeId})}))};
+  const content=`<section class="mrx-chat">${chatPill()}<header>Reaction — await player decision before proceeding</header>${entries.map((e,index)=>`<div class="mrx-choice"><a class="mrx-ability" data-uuid="${escape(e.item.uuid)}">${escape(e.item.name)}</a><button type="button" data-mrx-use="${index}">${e.free?'Use free action':'Use'}</button><button type="button" data-mrx-mute="${index}">${escape(game.i18n.localize('MRX.MutePrompts'))}</button><details><summary>Trigger</summary><p>${escape(profile(e.item).trigger||'Check the ability’s trigger.')}${profile(e.item).mythicCost?' Costs 1 Mythic Point.':''}</p></details></div>`).join('')}<button type="button" data-mrx-pass>Pass</button></section>`;
+
+  let whisper=recipients(c.actor);
+  // Prompt content contains only the owner's ability, never private roll details.
+  // Keep the triggering roll private while still notifying the reacting owner.
+  if(!game.settings.get(ID,'showToPlayers'))whisper=whisper.filter(id=>game.users.get(id)?.isGM);
+  trace('prompt',event,{owner:c.actor.uuid,reactions:entries.map(e=>slug(e.item)),ownerPosition:{x:c.token?.x,y:c.token?.y,elevation:c.token?.elevation},distance:getEnemyDistance(c.token,event.token),recipients:whisper});
+  if(existing){await existing.update({content,[`flags.${ID}.prompt`]:card});return existing;}
+  const message=await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:c.actor,token:c.token}),content,whisper,flags:{[ID]:{prompt:card}}});
+  const timeout=game.settings.get(ID,'promptTimeout');
+  if(timeout>0)setTimeout(()=>{if(activeGM()&&game.messages.has(message.id))void message.delete();},timeout*1000);
+  if(game.settings.get(ID,'uiNotifications'))ui.notifications.info(`${c.actor.name}: ${entries.length} reaction opportunity(s).`);
+  return message;
+}
+export function queueEvent(event){return serialize(()=>processEvent(event));}
+export async function targeted(user,token,isTargeted){
+  if(!isTargeted||!activeGM()||!enabled()||!game.combat?.started)return;
+  const c=token.combatant??token.document?.combatant;if(!c)return;
+  const entries=referenceCatalog.filter(p=>p.detector==='target'||['nimble-dodge','reactive-shield','crane-flutter','hit-the-dirt'].includes(p.id)).map(p=>items(c.actor).find(i=>slug(i)===p.id)).filter(i=>i&&(slug(i)==='nimble-dodge'||game.settings.get(ID,'targetNotifications'))&&enabledRule(slug(i))&&!promptsMuted(c,i)&&available(c,i)).map(item=>({item}));
+  const id=`target:${user.id}:${token.id}:${turnKey(game.combat)}:${Date.now()}`;
+  const fresh=entries.filter(e=>!prompted.has(`${id}:${c.id}:${e.item.id}`));
+  if(fresh.some(e=>slug(e.item)==='nimble-dodge')){
+    const confirmed=await foundry.applications.api.DialogV2.confirm({window:{title:'Nimble Dodge � attack declaration'},content:`<p>Is ${escape(c.actor.name)} being targeted by an attack? Wait for the player's reaction decision before rolling.</p>`});
+    if(!confirmed)return;
+    if(items(c.actor).some(i=>slug(i)==='encumbered'))return;
+  }
+  if(fresh.length){await postPrompt({combatant:c,entries:fresh},{id,kind:'target'});for(const e of fresh)prompted.add(`${id}:${c.id}:${e.item.id}`);}
+}
+const contextType=message=>message.flags?.pf2e?.context?.type;
+export async function noteNativeUse(message){
+  const actor=message.actor,c=message.token?.combatant??actor?.combatant,item=message.item;
+  if(!c||!item||message.flags?.[ID])return;
+  const options=message.flags?.pf2e?.context?.options??[];
+  const data=profile(item);
+  const activation=!message.flags?.pf2e?.appliedDamage&&(!contextType(message)||contextType(message)==='spell-cast');
+  if(activation&&(item.system?.actionType?.value==='reaction'||item.system?.time?.value==='reaction')){
+    if(!stateOf(c).history.some(h=>h.triggerId===`native:${message.id}`))await consume(c,item,{triggerId:`native:${message.id}`,nativeFrequencySpent:true});
+  }
+  const context=message.flags?.pf2e?.context;
+  const modifiers=message.flags?.pf2e?.modifiers??[];
+  let targetCombatant,reactionSlug;
+  if(context?.type==='attack-roll'){
+    targetCombatant=message.target?.token?.combatant;
+    const actor=targetCombatant?.actor;
+    if(options.includes('hit-the-dirt')&&options.includes('item:ranged'))reactionSlug='hit-the-dirt';
+    else if(item.isMelee&&actor?.flags?.pf2e?.rollOptions?.all?.['crane-flutter'])reactionSlug='crane-flutter';
+    else if(item.isRanged&&actor?.flags?.pf2e?.rollOptions?.ac?.['deflect-arrow'])reactionSlug='deflect-arrow';
+  }
+  if(modifiers.some(m=>m.enabled&&m.slug==='charmed-life')){targetCombatant=c;reactionSlug='charmed-life';}
+  else if(modifiers.some(m=>m.enabled&&m.slug==='youre-next')){targetCombatant=c;reactionSlug='youre-next';}
+  if(targetCombatant&&reactionSlug){const reaction=items(targetCombatant.actor).find(i=>slug(i)===reactionSlug);if(reaction)await consume(targetCombatant,reaction,{triggerId:`native:${message.id}`,nativeFrequencySpent:true,free:reactionSlug==='youre-next'&&targetCombatant.actor.skills?.intimidation?.rank===4});}
+}

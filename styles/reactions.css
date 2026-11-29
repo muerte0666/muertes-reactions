@@ -1,0 +1,39 @@
+.mrx-app{--mrx-orange:#ff8c1a;--mrx-blue:#4db3ff;--mrx-text:#eceef2;--mrx-muted:#a9b1bf;color:var(--mrx-text)}
+.mrx-app .window-content{background:#11151d;color:var(--mrx-text);padding:10px;overflow:auto;font-family:var(--font-body,"Signika",sans-serif)}.mrx-app *{box-sizing:border-box}.mrx-shell{min-height:0}.mrx-frame{border:2px solid var(--mrx-orange);border-radius:12px;padding:7px;box-shadow:0 0 18px #ff8c1a24}.mrx-inner{border:2px solid var(--mrx-blue);border-radius:9px;padding:12px;background:linear-gradient(145deg,#1b2330,#11151d 65%)}
+.mrx-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid #ffffff1c}.mrx-title{display:flex;gap:14px}.mrx-title>i{font-size:22px;color:var(--mrx-orange);padding:5px}.mrx-app .window-content h2{font-size:18px;font-family:inherit;margin:0 0 6px;color:#fff;border:0}.mrx-app .window-content h3{color:var(--mrx-orange);font-size:14px;font-family:inherit;margin:0 0 12px;border:0}.mrx-app .window-content p,.mrx-app .window-content li{font-size:13px;line-height:1.45}.mrx-app .window-content p{margin:0 0 12px}.mrx-app .window-content ul{padding-left:20px;margin:0}.mrx-badges{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:250px}.mrx-badges span,.mrx-badge{display:inline-block;border:1px solid #4db3ff66;border-radius:16px;padding:4px 9px;font-size:11px;color:#c5e7ff;background:#4db3ff0c}
+.mrx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.mrx-card{border:1px solid #485366;border-radius:8px;background:#0d1119b3;padding:12px;margin-bottom:10px}.mrx-grid>.mrx-card{margin-bottom:0}.mrx-wide{grid-column:1/-1}.mrx-buttons,.mrx-pills,.mrx-tabs{display:flex;gap:9px;flex-wrap:wrap}.mrx-app .window-content button,.mrx-pills a{color:var(--mrx-orange);background:#10141b;border:1px solid var(--mrx-orange);border-radius:20px;min-height:26px;padding:4px 10px;font:inherit;font-size:12px;text-decoration:none;cursor:pointer;flex:none;width:auto;line-height:1.35;box-shadow:none}.mrx-app .window-content button:hover,.mrx-pills a:hover{color:var(--mrx-blue);border-color:var(--mrx-blue);background:#192635}.mrx-app .window-content button:focus-visible,.mrx-app .window-content input:focus-visible,.mrx-app .window-content textarea:focus-visible,.mrx-pills a:focus-visible{outline:2px solid var(--mrx-blue);outline-offset:3px}.mrx-app .window-content button:disabled{opacity:.45;cursor:default}.mrx-pills a{display:inline-flex;align-items:center;gap:8px}.mrx-app .window-content footer{margin-top:16px;padding-top:12px;border-top:1px solid #ffffff1c;color:var(--mrx-muted);font-size:12px}.mrx-tabs{margin-bottom:18px}.mrx-app .window-content table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13px;background:none}.mrx-app .window-content th{color:#c5e7ff;text-align:left;padding:10px;background:#4db3ff0f}.mrx-app .window-content td{padding:9px;border-bottom:1px solid #ffffff15;vertical-align:top}.mrx-app .window-content td input[type=number]{width:65px}.mrx-app .window-content label{display:block;margin:10px 0}.mrx-app .window-content input,.mrx-app .window-content select,.mrx-app .window-content textarea{color:#f0f2f7;background:#0a0e15;border:1px solid #667085;border-radius:5px;padding:7px;min-height:32px}.mrx-app .window-content textarea{width:100%;font-family:monospace}.mrx-app .window-content input[type=search]{width:100%;margin-top:8px}.mrx-app .window-content details{margin-top:14px}.mrx-app .window-content summary{cursor:pointer;color:#c5e7ff}.mrx-warning{color:#ffba77!important}.mrx-chat{padding:12px;border:1px solid #ff8c1a;border-left:4px solid #ff8c1a;border-radius:6px;background:#121923;color:#eef0f5}.mrx-chat header{font-weight:bold;color:#ffac50}.mrx-chat p{line-height:1.4}.mrx-choice{padding:10px 0;border-bottom:1px solid #ffffff26}.mrx-chat a{color:#a2d9ff}.mrx-chat button{background:#172a3c;color:#fff;border:1px solid #4db3ff;margin:5px 0}.mrx-chat small{display:block;color:#c3cad5;margin-top:10px}.mrx-resolved{color:#9de0ae}.mrx-recall{display:flex;flex-direction:column;gap:5px}@media(max-width:650px){.mrx-grid{grid-template-columns:1fr}.mrx-wide{grid-column:auto}.mrx-header{flex-direction:column}.mrx-inner{padding:12px}.mrx-app .window-content td{overflow-wrap:anywhere}}
+
+/* Keep native title-bar controls outside content styling. */
+.mrx-app .window-content h2,.mrx-app .window-content h3{font-family:inherit;font-weight:600}.mrx-title{gap:9px}.mrx-header p{font-size:12px;margin-bottom:0;color:var(--mrx-muted)}.mrx-badges span{padding:2px 7px;font-size:11px}.mrx-pills a{padding:3px 9px;min-height:24px;font-size:12px;line-height:1.3;gap:6px}.mrx-buttons,.mrx-pills{gap:6px}
+
+/* Compact reaction cards; scope colors to avoid theme content-link overrides. */
+.mrx-chat{padding:6px 8px;border-left-width:3px;font-size:13px;line-height:1.3}
+.mrx-chat header{font-size:12px;margin:0 0 3px;color:#ffbc70}
+.mrx-chat .mrx-choice{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:3px 0;border:0}
+.mrx-chat a.mrx-ability,.mrx-chat a.content-link{display:inline;color:#bfe5ff!important;background:#172a3c!important;border:1px solid #668ca8;border-radius:3px;padding:2px 5px;text-decoration:none;overflow-wrap:anywhere;cursor:pointer}
+.mrx-chat a.mrx-ability:hover{color:#fff!important;background:#294762!important}
+.mrx-chat button{display:inline-block;width:auto;flex:none;min-height:22px;height:auto;line-height:1.2;padding:2px 7px;margin:2px 0;font-size:12px;color:#fff;background:#172a3c}
+.mrx-chat details{flex-basis:100%;font-size:12px;margin:0;color:#d4dce6}
+.mrx-chat summary{cursor:pointer;font-size:11px}
+.mrx-chat details p{margin:3px 0 5px}.mrx-chat .mrx-resolved{margin:3px 0}
+
+/* Light cards remain readable independently of the world chat theme. */
+.mrx-chat{background:#edf3f8;color:#202c38;border-color:#b67319;text-shadow:none}
+.mrx-chat header{color:#75420b}.mrx-chat details,.mrx-chat small{color:#344658}
+.mrx-chat a.mrx-ability,.mrx-chat a.content-link{color:#164b70!important;background:#dceaf5!important;border-color:#819db3;text-shadow:none}
+.mrx-chat button{background:#e0edf7;color:#164b70;border-color:#819db3;text-shadow:none}
+.mrx-chat .mrx-resolved{color:#246237}
+
+.mrx-chat .mrx-chat-version{display:flex;justify-content:flex-end;margin:0 0 5px}
+.mrx-chat .mrx-version-pill{display:inline-block;border:1px solid #4384b4;border-left:3px solid #c27821;border-radius:12px;background:#dfecf6;color:#284c68;font:10px/1.4 var(--font-body,sans-serif);padding:1px 7px;text-shadow:none}
+.mrx-chat button.mrx-undo{font-size:11px;min-height:20px;padding:1px 6px;border-radius:10px;margin:3px 0}
+
+.mrx-passed { background: #fff1a8; color: #4b3500; border: 2px solid #b58105; border-radius: 4px; padding: 8px; font-weight: bold; }
+
+/* Keep decision colors visible in both Foundry themes. */
+.mrx-chat button[data-mrx-use]{border:2px solid #238636}
+.mrx-chat button[data-mrx-pass]{border:2px solid #d1242f}
+.mrx-chat button[data-mrx-mute]{border:2px solid #c99a06}
+.mrx-chat button[data-mrx-use]:hover{box-shadow:0 0 4px #238636}
+.mrx-chat button[data-mrx-pass]:hover{box-shadow:0 0 4px #d1242f}
+.mrx-chat button[data-mrx-mute]:hover{box-shadow:0 0 4px #c99a06}
