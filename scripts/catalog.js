@@ -40,6 +40,7 @@ export function triggerMatches(p,event,owner,distance=()=>Infinity){
   const t=p.trigger.toLowerCase().replace(/’/g,"'"), family=triggerFamily(p.trigger,p.id);
   if(triggerRejection(p,event,owner))return false;
   if(p.id===SHARE_LIFE)return true;
+  if(['interposing-earth','wooden-double','eviscerating-thorns'].includes(p.id))return true;
   const self=event.actor?.uuid===owner.uuid, targeted=event.target?.uuid===owner.uuid;
   const enemy=enemies(owner,event.actor), ally=allied(owner,event.actor)&&!self;
   if(family==='review')return false;
@@ -127,6 +128,34 @@ export function triggerRejection(p,event,owner){
     return null;
   }
   const t=p.trigger.toLowerCase().replace(/[’]/g,"'"), ts=event.traits??[];
+  const targeted=event.target?.uuid===owner.uuid,self=event.actor?.uuid===owner.uuid;
+  const options=event.message?.flags?.pf2e?.context?.options??[];
+  const strike=event.kind==='attack'&&(['melee','weapon'].includes(event.item?.type)||options.includes('action:strike'));
+  if(p.id==='interposing-earth'){
+    if(strike&&targeted)return null;
+    if(event.kind==='save'&&self&&event.saveType==='reflex'&&event.damagingArea)return null;
+    return 'Requires a Strike targeting you or your Reflex save against a damaging area';
+  }
+  if(p.id==='wooden-double'){
+    if(!targeted||!['attack','damage'].includes(event.kind)||event.outcome!=='criticalSuccess')return 'Requires a critical hit against the reacting creature';
+    return null;
+  }
+  if(p.id==='eviscerating-thorns'){
+    if(!targeted||!['success','criticalSuccess'].includes(event.outcome))return 'Requires a successful attack against this thrailorn';
+    if(event.kind==='skill'&&options.includes('action:grapple'))return null;
+    const unarmed=traits(event.item).includes('unarmed')||options.includes('item:trait:unarmed');
+    const reach=traits(event.item).some(t=>/^reach(?:-|$)/.test(t))||Number(event.item?.system?.range?.reach)>0;
+    if(strike&&(unarmed||event.item?.isMelee===true&&!reach))return null;
+    return 'Requires a Grapple, unarmed Strike, or non-reach melee Strike';
+  }
+  if(event.kind==='save'){
+    const saves=['fortitude','reflex','will'].filter(x=>new RegExp('\\b'+x+' (?:save|saving throw)').test(t));
+    if(saves.length&&!saves.includes(event.saveType))return 'Requires the named saving throw';
+  }
+  if(/\byou(?: are| were|'re| would be)? (?:the target|targeted|hit|critically hit)|\b(?:hits?|strikes?) you\b/.test(t)&&event.kind==='attack'&&!targeted)return 'Requires the reacting creature to be the target';
+  if(/\byou (?:make|attempt|miss|hit|fail|succeed|critically (?:hit|miss|fail|succeed))\b/.test(t)&&!/(?:or|and) (?:an? |your )?(?:ally|creature)/.test(t)&&['attack','save','skill'].includes(event.kind)&&!self)return 'Requires the reacting creature to make the roll';
+  // Creature abilities often refer to their owner by species name or pronoun.
+  if(/\b(?:hits?|strikes?) (?:it|the [a-z -]+) with\b/.test(t)&&event.kind==='attack'&&!targeted)return 'Requires the reacting creature to be the target';
   // Reference detectors must honor the same subject and event constraints as generic rules.
   if(/\byou (?:take|would take|are dealt|would be dealt|suffer|would suffer)\b[^.]*damage/.test(t)&&
       (event.kind!=='damage'||event.target?.uuid!==owner.uuid))return 'Requires damage to the reacting creature';
@@ -134,7 +163,6 @@ export function triggerRejection(p,event,owner){
     if(event.kind!=='condition'||event.actor?.uuid!==owner.uuid)return 'Requires the reacting creature to gain the condition';
     if(!t.includes(event.condition))return 'Requires the named condition';
   }
-  const options=event.message?.flags?.pf2e?.context?.options??[];
   const missedDefender=p.id==='battering-frill'||/\bmiss(?:es)? you\b|\bfails? (?:an? |the )?(?:attack|strike)[^.]* against you\b/.test(t);
   if(missedDefender){
     if(event.kind!=='attack'||!['failure','criticalFailure'].includes(event.outcome)||!enemies(owner,event.actor))return 'Requires an enemy attack that missed';

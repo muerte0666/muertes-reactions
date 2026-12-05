@@ -1,3 +1,16 @@
+## 14.0.14 - 2026-12-02
+
+- Stop retrying a failed reaction indicator for the affected combatant until reload, preventing repeated embedded-item errors on turn changes. Show one warning and continue saving reaction counts and notifying the UI. Other combatants' indicators continue updating. This contains stale token-item failures; it does not repair Foundry's underlying token data.
+
+## 14.0.13 - 2026-12-02
+
+- Recheck reaction resources before posting a prompt and suppress empty cards.
+- Require the actual defender for Eviscerating Thorns, with successful Grapple or qualifying Strike evidence.
+- Match Interposing Earth to an incoming Strike or the caster's Reflex save against a damaging area. Reject Fortitude, Will, unrelated creatures, and unknown save types.
+- Match Wooden Double to a critical hit against its caster.
+- Eat Fire grants a linked one-action Belch Smoke through the end of the caster's next turn. Using the action, deleting Holding Smoke, unconsciousness, or combat end removes the granted items. Its action card describes the smoke burst and concealment; resolve the cloud using its rules. Remove Holding Smoke when speaking or breathing ends the spell.
+- Correct the chat card version badge to the installed release.
+
 ## 14.0.12 - 2026-11-23
 
 - Keep one reaction prompt per reacting combatant and trigger action, updating its choices as further movement segments or event stages qualify.

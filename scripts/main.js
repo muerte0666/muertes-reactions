@@ -1,3 +1,4 @@
+import {expireEatFire,endEatFire} from './eat-fire.js';
 import {manualReaction} from './manual.js';
 import {ID,VERSION,slug,traits,items,has,clone,escape} from './core.js';
 import {ReactionHome,ReactionManager,grantTemporary} from './apps.js';
@@ -43,6 +44,7 @@ Hooks.on('combatStart',safe(combat=>serialize(async()=>{
 Hooks.on('updateCombat',safe((combat,change)=>serialize(async()=>{
   if(!activeGM()||!enabled()||!combat.started||!['turn','round'].some(k=>Object.hasOwn(change,k)))return;
   if(previousTurn&&previousTurn.key!==turnKey(combat))await processEvent({id:`end:${previousTurn.key}`,kind:'turn-end',actor:previousTurn.actor,token:previousTurn.token});
+  if(previousTurn&&previousTurn.key!==turnKey(combat))await expireEatFire(combat,previousTurn);
   const priorKey=combat.flags?.[ID]?.lastAdvanced;
   await advanceTurn(combat);
   if(combat.combatant?.actor&&priorKey!==turnKey(combat))await processEvent({id:`start:${turnKey(combat)}`,kind:'turn-start',actor:combat.combatant.actor,token:combat.combatant.token});
@@ -54,7 +56,7 @@ Hooks.on('updateCombatant',safe((c,change)=>serialize(async()=>{
   if(!activeGM()||!enabled()||!c.parent?.started||!Object.hasOwn(change,'initiative')||!c.actor)return;
   if(!stateOf(c).started&&!c.flags?.[ID]?.initiativeRolled){await c.setFlag(ID,'initiativeRolled',true);await initializeCombat(c.parent);}
 })));
-Hooks.on('deleteCombat',safe(combat=>serialize(()=>clearIndicators(combat))));
+Hooks.on('deleteCombat',safe(combat=>serialize(async()=>{await clearIndicators(combat);await expireEatFire({...combat,started:false});})));
 Hooks.on('createChatMessage',safe(message=>serialize(async()=>{
   if(!activeGM()||!enabled())return;
   if(message.flags?.[ID]?.request){await resolveRequest(message);return;}
@@ -141,8 +143,9 @@ Hooks.on('moveToken',safe((token,movement,operation)=>{
   const event=tokenMovementEvent(token,movement,operation,canvas.grid);
   if(event)return queueEvent(event);
 }));
-Hooks.on('createItem',safe(item=>{
+Hooks.on('createItem',safe(async item=>{
   if(!activeGM()||!enabled()||!item.actor||item.flags?.[ID]?.indicator)return;
+  if(item.type==='condition'&&['unconscious','dead'].includes(slug(item)))await endEatFire(item.actor);
   if(item.type==='condition'&&slug(item)==='dead')return queueEvent({id:`death:${item.uuid}`,kind:'death',actor:item.actor,token:item.actor.getActiveTokens?.()[0]?.document,item});
   if(item.type==='condition')return queueEvent({id:`condition:${item.uuid}:${item.value??item.system?.value?.value}`,kind:'condition',actor:item.actor,token:item.actor.getActiveTokens?.()[0]?.document,condition:slug(item),item});
   if(slug(item)==='effect-raise-a-shield')return queueEvent({id:`effect:${item.uuid}`,kind:'effect',actor:item.actor,token:item.actor.getActiveTokens?.()[0]?.document,effect:slug(item),item});
@@ -173,3 +176,6 @@ Hooks.on('chatMessage',(chatData,message)=>{
   })();
   return false;
 });
+
+Hooks.on('deleteItem',safe(async item=>{if(activeGM()&&enabled()&&item.actor&&item.type==='effect'&&item.flags?.[ID]?.eatFire)await endEatFire(item.actor);}));
+Hooks.on('updateWorldTime',safe(async()=>{if(!activeGM()||!enabled()||game.combat?.started)return;for(const actor of game.actors??[])if(items(actor).some(i=>i.flags?.[ID]?.eatFire?.at<=game.time.worldTime))await endEatFire(actor);}));

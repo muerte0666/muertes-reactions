@@ -1,3 +1,4 @@
+import {grantBelchSmoke} from './eat-fire.js';
 import {ID,chatPill,initialState,refreshTurn,refreshEnemyTurn,poolDefinitions,eligiblePools,spend,reactionData,restriction,clone,items,slug,escape,frequencyAvailable,frequencyWindow,reconcileState,incapacitated} from './core.js';
 import {profile,isReaction} from './catalog.js';
 import {SHARE_LIFE,createShareLifeLink,shareLifeInRange,shareLifeLink} from './share-life.js';
@@ -27,7 +28,7 @@ export function available(c,item){
   if(slug(item)===SHARE_LIFE&&!shareLifeLink(c.actor))return false;
   return frequencyAvailable(item,game.time.worldTime,c.actor.flags?.[ID]?.uses??{})&&eligiblePools(stateOf(c),c.actor,reactionOf(item)).length>0&&(!profile(item).mythicCost||Number(c.actor.system?.resources?.mythicPoints?.value)>0);
 }
-export async function saveState(c,state){await c.setFlag(ID,'state',state);try{await syncIndicator(c);}catch(error){console.warn("Muerte's Reactions — indicator",error);}Hooks.callAll('muertes-reactions.stateChanged',c,state);}
+export async function saveState(c,state){await c.setFlag(ID,'state',state);await syncIndicator(c);Hooks.callAll('muertes-reactions.stateChanged',c,state);}
 export async function initializeCombat(combat){
   if(!activeGM()||!enabled())return;
   if(!combat.flags?.[ID]?.epoch)await combat.setFlag(ID,'epoch',foundry.utils.randomID());
@@ -47,7 +48,18 @@ export async function advanceTurn(combat){
   }
   await combat.setFlag(ID,'lastAdvanced',key);
 }
+// A stale synthetic-actor Item can fail on the server even while it remains in
+// the client's collection. Do not send the same failing write every turn.
+const failedIndicators=new Set();
 export async function syncIndicator(c){
+  if(failedIndicators.has(c.uuid))return;
+  try{await writeIndicator(c);}catch(error){
+    failedIndicators.add(c.uuid);
+    console.warn("Muerte's Reactions — indicator disabled for this combatant until reload; reaction tracking remains active",c.uuid,error);
+    ui.notifications.warn(`Muerte's Reactions: the reaction indicator for ${c.actor?.name??'a combatant'} could not be updated and is paused until reload. Reaction counts remain available in the Reaction Manager.`);
+  }
+}
+async function writeIndicator(c){
   if(!game.settings.get(ID,'showIndicators')||!c.actor)return;
   const state=stateOf(c),count=state.pools.reduce((n,p)=>n+p.remaining,0);
   const total=state.pools.reduce((n,p)=>n+p.count,0),status=count===0?'spent':count<total?'partial':'ready';
@@ -110,6 +122,7 @@ export async function consume(c,item,options={}){
     await actor.update(actorPatch);actorChanged=true;
     if(typeof frequency?.value==='number'&&!options.nativeFrequencySpent){await item.update({'system.frequency.value':frequency.value-1});itemChanged=true;}
     if(selfEffect)createdEffects=await actor.createEmbeddedDocuments('Item',[selfEffect]);
+    if(p.id==='eat-fire')await grantBelchSmoke(c,item);
     await saveState(c,next);
   }catch(error){
     if(createdEffects.length)await actor.deleteEmbeddedDocuments('Item',createdEffects.map(e=>e.id));

@@ -1,3 +1,4 @@
+import {eatFireNativeUse} from './eat-fire.js';
 import {ID,chatPill,slug,traits,items,escape,allied,enemies,eligiblePools,frequencyAvailable,incapacitated,restriction} from './core.js';
 import {referenceDetectors} from './reference-detectors.js';
 import {beginDetectors,endDetectors,getEnemyDistance,canReachEnemy} from './detector-context.js';
@@ -31,7 +32,7 @@ export function normalizeMessage(message){
   const damageTypes=[...new Set([...(applied?.damage?.instances??[]).map(i=>i.type),...(originMessage?.rolls??message.rolls??[]).flatMap(r=>(r.instances??[]).map(i=>i.type)),...Object.values(effectItem?.system?.damageRolls??{}).map(i=>i.damageType),effectItem?.system?.damage?.damageType].filter(Boolean))];
   const kinds={'attack-roll':'attack','spell-attack-roll':'attack','saving-throw':'save','skill-check':'skill','perception-check':'perception','damage-roll':'damage','spell-cast':'spell'};
   const kind=applied?(applied.isReverted?'ignored':applied.isHealing?'healing':'damage'):kinds[context.type]??(!context.type&&message.item?.type==='spell'?'spell':'action');
-  return {id:f.origin?.messageId?`ChatMessage.${f.origin.messageId}`:message.uuid??message.id,kind,actor:applied?originActor:message.actor,target:applied?message.actor:targetActor,item:applied?originItem:message.item,token:applied?(sourceToken?.document??sourceToken):actorToken,targetToken:applied?message.token:targetToken,outcome:context.outcome,traits:effectTraits,damageTypes,message,applied:Boolean(applied),zeroHP:Boolean(applied&&!applied.isHealing&&message.actor?.system?.attributes?.hp?.value===0),amount:message.rolls?.[0]?.total??0};
+  return {id:f.origin?.messageId?`ChatMessage.${f.origin.messageId}`:message.uuid??message.id,kind,actor:applied?originActor:message.actor,target:applied?message.actor:targetActor,item:applied?originItem:message.item,token:applied?(sourceToken?.document??sourceToken):actorToken,targetToken:applied?message.token:targetToken,outcome:context.outcome,saveType:context.statistic??context.saveType??(context.domains??[]).find(d=>['fortitude','reflex','will'].includes(d))??(context.options??[]).find(o=>/^check:statistic:(fortitude|reflex|will)$/.test(o))?.split(':').at(-1),damagingArea:Boolean(effectItem?.system?.area&&Object.keys(effectItem?.system?.damage??effectItem?.system?.damageRolls??{}).length),traits:effectTraits,damageTypes,message,applied:Boolean(applied),zeroHP:Boolean(applied&&!applied.isHealing&&message.actor?.system?.attributes?.hp?.value===0),amount:message.rolls?.[0]?.total??0};
 }
 function enabledRule(id){return !(game.settings.get(ID,'disabledReactions')??[]).includes(id);}
 export function withinTriggerRange(p,e,c){
@@ -65,6 +66,7 @@ export async function processEvent(event){
     const strikeReaction=['reactive-strike','attack-of-opportunity'].includes(slug(item));
     if(strikeReaction&&(incapacitated(event.actor,event.token)||incapacitated(event.target,event.targetToken)))return;
     if(strikeReaction&&event.kind==='action'&&event.traits?.includes('move')&&!event.traits.includes('manipulate'))return;
+    if(event.actor?.uuid===c.actor.uuid&&event.token?.uuid&&c.token?.uuid&&event.token.uuid!==c.token.uuid)return;
     if(event.kind==='attack'&&event.targetToken?.uuid&&c.token?.uuid&&event.target?.uuid===c.actor.uuid&&event.targetToken.uuid!==c.token.uuid)return;
     
     const candidate=profile(item);
@@ -136,6 +138,8 @@ export async function postPrompt({combatant:c,entries},event){
     entries=[...previous.entries.map(e=>({...e,item:items(c.actor).find(i=>i.id===e.itemId)})).filter(e=>e.item),...entries];
   }
   entries=entries.filter((e,index,all)=>all.findIndex(other=>slug(other.item)===slug(e.item))===index);
+  entries=entries.filter(e=>e.free?!cannotReact(c)&&!restriction(c.actor,reactionOf(e.item))&&frequencyAvailable(e.item,game.time.worldTime):available(c,e.item));
+  if(!entries.length)return;
   const card={combatId:combat.id,combatantId:c.id,eventId:event.id,turn:turnKey(combat),used:false,entries:entries.map(e=>({itemId:e.item.id,free:Boolean(e.free),needTarget:Boolean(e.needTarget),...(e.shareLifeId&&{shareLifeId:e.shareLifeId})}))};
   const content=`<section class="mrx-chat">${chatPill()}<header>Reaction — await player decision before proceeding</header>${entries.map((e,index)=>`<div class="mrx-choice"><a class="mrx-ability" data-uuid="${escape(e.item.uuid)}">${escape(e.item.name)}</a><button type="button" data-mrx-use="${index}">${e.free?'Use free action':'Use'}</button><button type="button" data-mrx-mute="${index}">${escape(game.i18n.localize('MRX.MutePrompts'))}</button><details><summary>Trigger</summary><p>${escape(profile(e.item).trigger||'Check the ability’s trigger.')}${profile(e.item).mythicCost?' Costs 1 Mythic Point.':''}</p></details></div>`).join('')}<button type="button" data-mrx-pass>Pass</button></section>`;
 
@@ -167,6 +171,7 @@ export async function targeted(user,token,isTargeted){
 }
 const contextType=message=>message.flags?.pf2e?.context?.type;
 export async function noteNativeUse(message){
+  await eatFireNativeUse(message);
   const actor=message.actor,c=message.token?.combatant??actor?.combatant,item=message.item;
   if(!c||!item||message.flags?.[ID])return;
   const options=message.flags?.pf2e?.context?.options??[];

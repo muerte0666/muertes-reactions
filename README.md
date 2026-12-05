@@ -1,10 +1,10 @@
-# Muerte's Reactions 14.0.10
+# Muerte's Reactions 14.0.14
 
 Testing release for Foundry Virtual Tabletop V14 and PF2e 8.1.2+. No socketlib dependency.
 
 ## Installation
 
-Extract `muertes-reactions-14.0.10.zip` into your Foundry User Data `Data/modules/` directory. The resulting file must be `Data/modules/muertes-reactions/module.json`. Restart Foundry and enable **Muerte's Reactions** in the world's module list. The package is a manual-install ZIP; no hosted manifest/download URL is configured.
+Extract `muertes-reactions-14.0.14.zip` into your Foundry User Data `Data/modules/` directory. The resulting file must be `Data/modules/muertes-reactions/module.json`. Restart Foundry and enable **Muerte's Reactions** in the world's module list. For installation through Foundry, paste this manifest URL into Install Module: https://raw.githubusercontent.com/muerte0666/muertes-reactions/main/manifest.json
 
 When PF2e Reaction Checker (`pf2e-reaction`) is also enabled, the active GM disables that conflicting module in this world's configuration and offers a reload. Reload all connected clients. Muerte's Automations remains compatible and enabled.
 
@@ -54,7 +54,7 @@ Token indicators are optional and include pool breakdowns. A total can include r
 
 ## Validation
 
-Automated tests cover the pure pool model, source catalogs, common mythic triggers, conflict handling and selected integration workflows. The module has not been verified in a live multiplayer Foundry world. Treat 14.0.7 as a testing release, not a claim that all catalog entries are fully automated. See CHANGELOG.md and THIRD-PARTY-NOTICES.md.
+Automated tests cover the pure pool model, source catalogs, common mythic triggers, conflict handling and selected integration workflows. The module has not been verified in a live multiplayer Foundry world. Treat this as a testing release, not a claim that all catalog entries are fully automated. See CHANGELOG.md and THIRD-PARTY-NOTICES.md.
 
 
 ## Manual corrections and diagnostic logging (14.0.4)
@@ -77,3 +77,7 @@ The shared checks now reject missing qualifying effect traits, damage types and 
 In **Configure Settings → Module Settings → Muerte’s Reactions**, toggle **Enable reaction diagnostic logging** on or off. It is off by default and applies to the world; the active GM records the automatic checks.
 
 Reaction-use result cards have a small GM-only **Undo** button. It restores the exact reaction spent by that card, once, during the same combat turn. After the turn changes, use `!mr restore` or Manager for corrections. As with the restore command, Undo restores only the reaction pool, not Mythic Points, frequency charges or ability effects. Free-action results have no reaction to restore. Prompt and result cards include a module/version pill.
+
+### Eat Fire and Belch Smoke
+
+Confirming Eat Fire, or posting its native spell card with native reaction tracking enabled, adds Belch Smoke and a linked Holding Smoke effect. Belch Smoke is one action, available through the end of your next turn. Post its action card to consume the stored smoke. The card includes the 5-foot burst within 20 feet and the cloud's one-minute concealment rules; cloud placement and concealment are resolved at the table. Remove Holding Smoke if you speak, inhale, or exhale. Unconsciousness and expiration remove the action automatically. Eat Fire's fire resistance and spell resource costs remain part of normal spell resolution.
