@@ -1,3 +1,12 @@
+## 14.0.15
+
+- One opportunity per reaction, creature, and encounter turn; target names on cards.
+- Movement reach uses occupied squares and elevation, and checks squares being left.
+- Stricter damage recipient checks across reference detectors.
+- Configured PF2e self effects keep their durations and receive a fresh start; frequency cooldown effects display the reset time.
+- Explicit unconditional temporary immunity is source-specific. Save-dependent immunity still needs separate save resolution.
+- Nimble Dodge enables the PF2e AC toggle and clears after the incoming attack.
+
 ## 14.0.14 - 2026-12-02
 
 - Stop retrying a failed reaction indicator for the affected combatant until reload, preventing repeated embedded-item errors on turn changes. Show one warning and continue saving reaction counts and notifying the UI. Other combatants' indicators continue updating. This contains stale token-item failures; it does not repair Foundry's underlying token data.

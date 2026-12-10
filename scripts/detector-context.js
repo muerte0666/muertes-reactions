@@ -28,8 +28,9 @@ export const _uuid=i=>i?.uuid;
 export function getEnemyDistance(a,b){
   if(!a||!b)return Infinity;
   if(a._mrxPosition||b._mrxPosition){
-    const center=t=>{const p=t._mrxPosition??t.document??t;const size=canvas.grid.size;return {x:p.x+(p.width??1)*size/2,y:p.y+(p.height??1)*size/2};};
-    return canvas.grid.measurePath([center(a),center(b)]).distance;
+    const squares=t=>{const p=t._mrxPosition??t.document??t;const size=canvas.grid.size,result=[];for(let x=0;x<Math.max(1,p.width??1);x++)for(let y=0;y<Math.max(1,p.height??1);y++)result.push({x:p.x+(x+0.5)*size,y:p.y+(y+0.5)*size});return result;};
+    const elevation=t=>(t._mrxPosition??t.document??t).elevation??0;
+    return Math.max(Math.abs(elevation(a)-elevation(b)),Math.min(...squares(a).flatMap(start=>squares(b).map(end=>canvas.grid.measurePath([start,end]).distance))));
   }
   const first=a.object??a, second=b.object??b;
   if(first===second||a.uuid&&a.uuid===b.uuid)return 0;

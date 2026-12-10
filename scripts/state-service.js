@@ -1,6 +1,6 @@
 import {grantBelchSmoke} from './eat-fire.js';
 import {ID,chatPill,initialState,refreshTurn,refreshEnemyTurn,poolDefinitions,eligiblePools,spend,reactionData,restriction,clone,items,slug,escape,frequencyAvailable,frequencyWindow,reconcileState,incapacitated} from './core.js';
-import {profile,isReaction} from './catalog.js';
+import {profile,isReaction,strip} from './catalog.js';
 import {SHARE_LIFE,createShareLifeLink,shareLifeInRange,shareLifeLink} from './share-life.js';
 export const activeGM=()=>game.user?.id===game.users.activeGM?.id;
 export const enabled=()=>Boolean(game.mrx?.enabled&&game.settings.get(ID,'enabled'));
@@ -98,10 +98,10 @@ export async function consume(c,item,options={}){
   const p=profile(item),actor=c.actor;
   // PF2e's self effect supplies the Constitution-based THP and native expiry.
   let selfEffect;
-  if(p.id==='victorious-vigor'){
+  if(item.system?.selfEffect?.uuid||p.id==='victorious-vigor'){
     const uuid=item.system?.selfEffect?.uuid??'Compendium.pf2e.feat-effects.Item.Effect: Victorious Vigor';
     const effect=await fromUuid(uuid);
-    if(!effect)throw Error('Unable to load Effect: Victorious Vigor.');
+    if(!effect)throw Error('Unable to load the reaction self effect.');
     selfEffect=effect.toObject();delete selfEffect._id;
     selfEffect.system??={};selfEffect.system.start={value:game.time.worldTime,initiative:c.initiative??null};
   }
@@ -122,17 +122,37 @@ export async function consume(c,item,options={}){
     await actor.update(actorPatch);actorChanged=true;
     if(typeof frequency?.value==='number'&&!options.nativeFrequencySpent){await item.update({'system.frequency.value':frequency.value-1});itemChanged=true;}
     if(selfEffect)createdEffects=await actor.createEmbeddedDocuments('Item',[selfEffect]);
+    const window=frequencyWindow(item);
+    if(window&&count>=window.max&&actor.createEmbeddedDocuments){
+      const [cooldown]=await actor.createEmbeddedDocuments('Item',[{name:`Cooldown: ${item.name}`,type:'effect',img:item.img,flags:{[ID]:{cooldown:item.uuid}},system:{slug:`effect-mrx-cooldown-${slug(item)}`,duration:{value:window.seconds,unit:'seconds',expiry:null},start:{value:uses[item.uuid].at,initiative:c.initiative??null},rules:[],description:{value:'<p>This reaction is unavailable until its frequency resets.</p>'}}}]);
+      if(cooldown)createdEffects.push(cooldown);
+    }
+
+    // Apply only unconditional immunity statements. Save-dependent immunity must
+    // be granted when that save resolves, rather than guessed at reaction use.
+    const description=strip((item.system?.description?.value??'').replace(/<\/p>/gi,'. '));
+    const immunity=/(?:^|[.!?]\s+)(You|The target|The triggering creature) (?:is|are|becomes?|become) temporarily immune[^.!?]*?for (\d+|one|an?|24) (round|minute|hour|day)s?\b/i.exec(description);
+    if(immunity){
+      const recipient=immunity[1].toLowerCase()==='you'?actor:globalThis.fromUuidSync?.(immunity[1].toLowerCase()==='the triggering creature'?options.sourceUuid:options.targetUuid);
+      const immuneActor=recipient?.actor??recipient;
+      const value=/^\d+$/.test(immunity[2])?Number(immunity[2]):1;
+      const seconds=value*({round:6,minute:60,hour:3600,day:86400}[immunity[3].toLowerCase()]);
+      if(immuneActor?.createEmbeddedDocuments){
+        const effects=await immuneActor.createEmbeddedDocuments('Item',[{name:`Temporary Immunity: ${item.name}`,type:'effect',img:item.img,flags:{[ID]:{temporaryImmunity:{source:item.uuid,until:game.time.worldTime+seconds}}},system:{slug:`effect-mrx-immunity-${slug(item)}`,duration:{value:seconds,unit:'seconds',expiry:null},start:{value:game.time.worldTime,initiative:c.initiative??null},rules:[],description:{value:`<p>Temporarily immune to ${escape(item.name)} from ${escape(actor.name)}.</p>`}}}]);
+        createdEffects.push(...effects);
+      }
+    }
     if(p.id==='eat-fire')await grantBelchSmoke(c,item);
     await saveState(c,next);
   }catch(error){
-    if(createdEffects.length)await actor.deleteEmbeddedDocuments('Item',createdEffects.map(e=>e.id));
+    for(const effect of createdEffects)await effect.delete();
     if(actorChanged)await actor.update({[`flags.${ID}.uses`]:oldUses,...(p.mythicCost?{'system.resources.mythicPoints.value':mythic}:{})});
     if(itemChanged)await item.update({'system.frequency.value':frequency.value});
     throw error;
   }
   const spent=options.free?null:next.history.at(-1);
   const receipt=spent?{combatId:c.parent.id,combatantId:c.id,turn:turnKey(c.parent),epoch:next.epoch,revision:spent.revision,undone:false}:null;
-  if(game.settings.get(ID,'postUsedMessages'))await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor,token:c.token}),content:`<section class="mrx-chat">${chatPill()}<strong>${escape(actor.name)}</strong> used @UUID[${item.uuid}]{${escape(item.name)}}.${p.mythicCost?' Spent 1 Mythic Point.':''}<p>${p.id==='nimble-dodge'?'Nimble Dodge grants +2 circumstance AC against the next incoming attack.':'Resolve the reaction’s effects and any reroll using its rules.'}</p>${receipt?'<button type="button" class="mrx-undo" data-mrx-undo title="Restore this spent reaction only; other costs are unchanged"><i class="fas fa-rotate-left" aria-hidden="true"></i> Undo</button>':''}</section>`,whisper:recipients(actor),flags:{[ID]:{resolved:true,receipt}}});
+  if(game.settings.get(ID,'postUsedMessages'))await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor,token:c.token}),content:`<section class="mrx-chat">${chatPill()}<strong>${escape(actor.name)}</strong> used @UUID[${item.uuid}]{${escape(item.name)}}.${p.mythicCost?' Spent 1 Mythic Point.':''}${options.targetName?`<p>Target: <strong>${escape(options.targetName)}</strong></p>`:''}<p>${p.id==='nimble-dodge'?'Nimble Dodge grants +2 circumstance AC against the next incoming attack.':'Resolve the reaction’s effects and any reroll using its rules.'}</p>${receipt?'<button type="button" class="mrx-undo" data-mrx-undo title="Restore this spent reaction only; other costs are unchanged"><i class="fas fa-rotate-left" aria-hidden="true"></i> Undo</button>':''}</section>`,whisper:recipients(actor),flags:{[ID]:{resolved:true,receipt}}});
   return next;
 }
 export function recipients(actor){
@@ -218,9 +238,10 @@ export async function resolveRequest(message){
         flags:{[ID]:{nimbleDodge:true,targetUuid,activatedAt:Date.now()}}
       }]);
       if(!dodge)throw Error('Foundry did not apply the Nimble Dodge effect.');
+      await c.actor.update({'flags.pf2e.rollOptions.ac.nimble-dodge':true});
     }
     if(slug(item)===SHARE_LIFE&&!entry.shareLifeId)throw Error('This Share Life opportunity has expired.');
-    try{await consume(c,item,{triggerId:card.eventId,free:entry.free,shareLifeId:entry.shareLifeId});}catch(error){if(dodge)await dodge.delete();throw error;}
+    try{await consume(c,item,{triggerId:card.eventId,free:entry.free,shareLifeId:entry.shareLifeId,sourceUuid:card.sourceUuid,targetUuid:card.targetUuid,targetName:card.targetName});}catch(error){if(dodge){await dodge.delete();await c.actor.update({'flags.pf2e.rollOptions.ac.nimble-dodge':false});}throw error;}
     await prompt.update({[`flags.${ID}.prompt.used`]:true,content:prompt.content+'<p class="mrx-resolved">Reaction used.</p>'});
     confirmedUse=true;
     if(game.settings.get(ID,'postAbilityCard'))await item.toMessage({flags:{[ID]:{abilityCard:true}}}, {rollMode:'gmroll'});

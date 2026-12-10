@@ -1,5 +1,5 @@
 export const ID='muertes-reactions';
-export const VERSION='14.0.14';
+export const VERSION='14.0.15';
 export const slug=item=>item?.slug??item?.system?.slug??String(item?.name??'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 export const traits=item=>[...new Set([...(item?.system?.traits?.value??[]),...(item?.traits instanceof Set?item.traits:[])])];
 export const items=actor=>Array.from(actor?.items??[]);
@@ -132,8 +132,8 @@ export function frequencyAvailable(item,now=0,uses={}){
 }
 export function frequencyWindow(item){
   const text=String(item?.system?.description?.value??'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
-  const match=/\bFrequency\s+(once|twice|\d+ times?)\s+per\s+(?:(\d+)\s+)?(round|minute|hour|day)/i.exec(text);
-  if(!match)return null;
+  const match=/\bFrequency\s*:?\s*(once|twice|\d+ times?)\s+per\s+(?:(\d+)\s+)?(round|minute|hour|day)/i.exec(text);
+  if(!match){const f=item?.system?.frequency;const seconds={round:6,minute:60,hour:3600,day:86400,PT1M:60,PT10M:600,PT1H:3600,PT24H:86400}[f?.per];return seconds?{max:f.max??1,seconds}:null;}
   return {max:match[1].toLowerCase()==='once'?1:match[1].toLowerCase()==='twice'?2:parseInt(match[1]),seconds:Number(match[2]??1)*({round:6,minute:60,hour:3600,day:86400}[match[3].toLowerCase()])};
 }
 

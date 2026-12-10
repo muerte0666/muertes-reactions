@@ -129,6 +129,8 @@ export function triggerRejection(p,event,owner){
   }
   const t=p.trigger.toLowerCase().replace(/[’]/g,"'"), ts=event.traits??[];
   const targeted=event.target?.uuid===owner.uuid,self=event.actor?.uuid===owner.uuid;
+  if(event.kind==='damage'&&/\b(?:damages?|deals?[^.]*damage to) you\b/.test(t)&&!targeted)return 'Requires damage to the reacting creature';
+  if(event.kind==='damage'&&/\b(?:takes?|dealt|suffers?)\b[^.]*damage/.test(t)&&/\b(?:it|the [a-z -]+)\b/.test(t)&&! /ally|companion|enemy/.test(t)&&!targeted)return 'Requires damage to the reacting creature';
   const options=event.message?.flags?.pf2e?.context?.options??[];
   const strike=event.kind==='attack'&&(['melee','weapon'].includes(event.item?.type)||options.includes('action:strike'));
   if(p.id==='interposing-earth'){

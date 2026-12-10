@@ -16,7 +16,8 @@ export function trace(stage,event,details={}){
 }
 export function exportDiagnostics(){foundry.utils.saveDataToFile(JSON.stringify({version:game.modules?.get(ID)?.version,entries:diagnostics},null,2),'application/json','muertes-reactions-debug.json');}
 
-const prompted=new Set();
+const promptScopes=new WeakMap();
+const prompted={has(key){return promptScopes.get(game.combat)?.has(key)??false;},add(key){let scope=promptScopes.get(game.combat);if(!scope)promptScopes.set(game.combat,scope=new Set());scope.add(key);},get size(){return promptScopes.get(game.combat)?.size??0;},values(){return (promptScopes.get(game.combat)??new Set()).values();},delete(key){promptScopes.get(game.combat)?.delete(key);}};
 export function normalizeMessage(message){
   const f=message.flags?.pf2e??{},context=f.context??{},applied=f.appliedDamage;
   const resolve=uuid=>uuid&&globalThis.fromUuidSync?.(uuid);
@@ -67,15 +68,16 @@ export async function processEvent(event){
     if(strikeReaction&&(incapacitated(event.actor,event.token)||incapacitated(event.target,event.targetToken)))return;
     if(strikeReaction&&event.kind==='action'&&event.traits?.includes('move')&&!event.traits.includes('manipulate'))return;
     if(event.actor?.uuid===c.actor.uuid&&event.token?.uuid&&c.token?.uuid&&event.token.uuid!==c.token.uuid)return;
-    if(event.kind==='attack'&&event.targetToken?.uuid&&c.token?.uuid&&event.target?.uuid===c.actor.uuid&&event.targetToken.uuid!==c.token.uuid)return;
+    if(event.targetToken?.uuid&&c.token?.uuid&&event.target?.uuid===c.actor.uuid&&event.targetToken.uuid!==c.token.uuid)return;
     
     const candidate=profile(item);
     if(event.message&&!event.applied&&triggerFamily(candidate.trigger,candidate.id)==='zero-hp'){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Waiting for damage application'});return;}
     const reason=triggerRejection(candidate,event,c.actor);
     if(reason){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason});return;}
     if(!enabledRule(slug(item)))return;
-    if(prompted.has(`${event.id}:${c.id}:${item.id}`)){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Duplicate prompt suppressed'});return;}
+    if(prompted.has(`${turnKey(c.parent??game.combat)}:${c.id}:${slug(item)}`)||[...(game.messages?.values?.()??[])].some(m=>{const p=m.flags?.[ID]?.prompt;return p?.combatId===(c.parent??game.combat).id&&p.combatantId===c.id&&p.turn===turnKey(c.parent??game.combat)&&p.entries.some(e=>slug(items(c.actor).find(i=>i.id===e.itemId))===slug(item));})){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Duplicate prompt suppressed'});return;}
     if(slug(item)==='recall-spell'&&!enemies(c.actor,event.actor))return;
+    if(items(event.target??event.actor).some(i=>i.flags?.[ID]?.temporaryImmunity?.source===item.uuid&&i.flags[ID].temporaryImmunity.until>game.time.worldTime))return;
     if(!free&&!available(c,item)){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'No eligible reaction pool, frequency charge, or Mythic Point',pools:stateOf(c).pools.map(p=>({id:p.id,remaining:p.remaining})),frequency:item.system?.frequency,mythicPoints:c.actor.system?.resources?.mythicPoints?.value});return;}
     if(event.message?.flags?.pf2e?.appliedDamage?.isReverted)return;
     if(free&&(restriction(c.actor,reactionOf(item))||!frequencyAvailable(item,game.time.worldTime)))return;
@@ -122,12 +124,14 @@ export async function processEvent(event){
   }
   for(const group of groups.values()){
     await postPrompt(group,event);
-    for(const e of group.entries)prompted.add(`${event.id}:${group.combatant.id}:${e.item.id}`);
+    for(const e of group.entries)prompted.add(`${turnKey(group.combatant.parent??game.combat)}:${group.combatant.id}:${slug(e.item)}`);
   }
   while(prompted.size>10000)prompted.delete(prompted.values().next().value);
 }
 export async function postPrompt({combatant:c,entries},event){
   const combat=c.parent??game.combat;
+  entries=entries.filter(e=>![...(game.messages?.values?.()??[])].some(m=>{const p=m.flags?.[ID]?.prompt;return p?.combatId===combat.id&&p.combatantId===c.id&&p.turn===turnKey(combat)&&p.entries.some(old=>old.itemId===e.item.id);}));
+  if(!entries.length)return;
   const existing=[...(game.messages?.values?.()??[])].find(message=>{
     const p=message.flags?.[ID]?.prompt;
     return p&&p.combatId===combat.id&&p.combatantId===c.id&&p.eventId===event.id&&p.turn===turnKey(combat);
@@ -140,8 +144,8 @@ export async function postPrompt({combatant:c,entries},event){
   entries=entries.filter((e,index,all)=>all.findIndex(other=>slug(other.item)===slug(e.item))===index);
   entries=entries.filter(e=>e.free?!cannotReact(c)&&!restriction(c.actor,reactionOf(e.item))&&frequencyAvailable(e.item,game.time.worldTime):available(c,e.item));
   if(!entries.length)return;
-  const card={combatId:combat.id,combatantId:c.id,eventId:event.id,turn:turnKey(combat),used:false,entries:entries.map(e=>({itemId:e.item.id,free:Boolean(e.free),needTarget:Boolean(e.needTarget),...(e.shareLifeId&&{shareLifeId:e.shareLifeId})}))};
-  const content=`<section class="mrx-chat">${chatPill()}<header>Reaction — await player decision before proceeding</header>${entries.map((e,index)=>`<div class="mrx-choice"><a class="mrx-ability" data-uuid="${escape(e.item.uuid)}">${escape(e.item.name)}</a><button type="button" data-mrx-use="${index}">${e.free?'Use free action':'Use'}</button><button type="button" data-mrx-mute="${index}">${escape(game.i18n.localize('MRX.MutePrompts'))}</button><details><summary>Trigger</summary><p>${escape(profile(e.item).trigger||'Check the ability’s trigger.')}${profile(e.item).mythicCost?' Costs 1 Mythic Point.':''}</p></details></div>`).join('')}<button type="button" data-mrx-pass>Pass</button></section>`;
+  const card={combatId:combat.id,combatantId:c.id,eventId:event.id,turn:turnKey(combat),used:false,sourceUuid:event.token?.uuid??event.actor?.uuid,targetName:event.targetToken?.name??event.target?.name??event.token?.name??event.actor?.name??c.actor.name,targetUuid:event.targetToken?.uuid??event.target?.uuid??event.token?.uuid??event.actor?.uuid,entries:entries.map(e=>({itemId:e.item.id,free:Boolean(e.free),needTarget:Boolean(e.needTarget),...(e.shareLifeId&&{shareLifeId:e.shareLifeId})}))};
+  const content=`<section class="mrx-chat">${chatPill()}<header>Reaction — await player decision before proceeding</header><p>Target: <strong>${escape(card.targetName)}</strong></p>${entries.map((e,index)=>`<div class="mrx-choice"><a class="mrx-ability" data-uuid="${escape(e.item.uuid)}">${escape(e.item.name)}</a><button type="button" data-mrx-use="${index}">${e.free?'Use free action':'Use'}</button><button type="button" data-mrx-mute="${index}">${escape(game.i18n.localize('MRX.MutePrompts'))}</button><details><summary>Trigger</summary><p>${escape(profile(e.item).trigger||'Check the ability’s trigger.')}${profile(e.item).mythicCost?' Costs 1 Mythic Point.':''}</p></details></div>`).join('')}<button type="button" data-mrx-pass>Pass</button></section>`;
 
   let whisper=recipients(c.actor);
   // Prompt content contains only the owner's ability, never private roll details.
@@ -161,13 +165,13 @@ export async function targeted(user,token,isTargeted){
   const c=token.combatant??token.document?.combatant;if(!c)return;
   const entries=referenceCatalog.filter(p=>p.detector==='target'||['nimble-dodge','reactive-shield','crane-flutter','hit-the-dirt'].includes(p.id)).map(p=>items(c.actor).find(i=>slug(i)===p.id)).filter(i=>i&&(slug(i)==='nimble-dodge'||game.settings.get(ID,'targetNotifications'))&&enabledRule(slug(i))&&!promptsMuted(c,i)&&available(c,i)).map(item=>({item}));
   const id=`target:${user.id}:${token.id}:${turnKey(game.combat)}:${Date.now()}`;
-  const fresh=entries.filter(e=>!prompted.has(`${id}:${c.id}:${e.item.id}`));
+  const fresh=entries.filter(e=>!prompted.has(`${turnKey(c.parent??game.combat)}:${c.id}:${slug(e.item)}`));
   if(fresh.some(e=>slug(e.item)==='nimble-dodge')){
     const confirmed=await foundry.applications.api.DialogV2.confirm({window:{title:'Nimble Dodge � attack declaration'},content:`<p>Is ${escape(c.actor.name)} being targeted by an attack? Wait for the player's reaction decision before rolling.</p>`});
     if(!confirmed)return;
     if(items(c.actor).some(i=>slug(i)==='encumbered'))return;
   }
-  if(fresh.length){await postPrompt({combatant:c,entries:fresh},{id,kind:'target'});for(const e of fresh)prompted.add(`${id}:${c.id}:${e.item.id}`);}
+  if(fresh.length){await postPrompt({combatant:c,entries:fresh},{id,kind:'target'});for(const e of fresh)prompted.add(`${turnKey(c.parent??game.combat)}:${c.id}:${slug(e.item)}`);}
 }
 const contextType=message=>message.flags?.pf2e?.context?.type;
 export async function noteNativeUse(message){

@@ -81,7 +81,7 @@ async function clearNimbleDodge(event){
   for(const effect of items(event.target)){
     const flags=effect.flags?.[ID];
     if(flags?.nimbleDodge&&(!flags.targetUuid||flags.targetUuid===event.targetToken?.uuid)&&
-      (!flags.activatedAt||!event.message?.timestamp||event.message.timestamp>=flags.activatedAt))await effect.delete();
+      (!flags.activatedAt||!event.message?.timestamp||event.message.timestamp>=flags.activatedAt)){await effect.delete();await event.target.update({'flags.pf2e.rollOptions.ac.nimble-dodge':false});}
   }
 }
 Hooks.on('renderChatMessageHTML',(message,html)=>{
