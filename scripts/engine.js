@@ -1,4 +1,5 @@
 import {eatFireNativeUse} from './eat-fire.js';
+import {resolveDisorientingOpening} from './disorienting-opening.js';
 import {ID,chatPill,slug,traits,items,escape,allied,enemies,eligiblePools,frequencyAvailable,incapacitated,restriction} from './core.js';
 import {referenceDetectors} from './reference-detectors.js';
 import {beginDetectors,endDetectors,getEnemyDistance,canReachEnemy} from './detector-context.js';
@@ -61,6 +62,7 @@ export async function processEvent(event){
   if(processed.has(key))return;
   processed.add(key);if(processed.size>5000)processed.delete(processed.values().next().value);
   trace('event',event);
+  await resolveDisorientingOpening(event);
   const groups=new Map();
   function collect({combatant:c,item,needTarget=false,free=false}){
     if(!c?.actor||!item||promptsMuted(c,item)||cannotReact(c))return;

@@ -137,3 +137,7 @@
 - Some conditional/immediate reaction grants currently require the GM's temporary-grant controls.
 - Added licensing notices, README, visual previews, and validated release packaging. Live Foundry verification remains outstanding.
 - Package layout: one unpacked muertes-reactions/ module, latest install ZIP/checksum in dist/, and older release ZIPs in archive/. No current/ or builds/ copies are maintained.
+## 14.0.16
+
+- Disorienting Opening applies off-guard on a Reactive Strike or Attack of Opportunity hit, until the start of the reacting creature's next turn. Confirm reaction use before rolling the melee Strike against the triggering creature.
+

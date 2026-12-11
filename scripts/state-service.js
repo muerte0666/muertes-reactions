@@ -144,6 +144,7 @@ export async function consume(c,item,options={}){
     }
     if(p.id==='eat-fire')await grantBelchSmoke(c,item);
     await saveState(c,next);
+    await armDisorientingOpening(c,item,options);
   }catch(error){
     for(const effect of createdEffects)await effect.delete();
     if(actorChanged)await actor.update({[`flags.${ID}.uses`]:oldUses,...(p.mythicCost?{'system.resources.mythicPoints.value':mythic}:{})});
@@ -296,3 +297,4 @@ export async function undoReaction(resultId,user){
   await restoreReaction(c,receipt.revision);
   await result.update({[`flags.${ID}.receipt.undone`]:true,content:result.content.replace(/<button\b[^>]*data-mrx-undo[^>]*>[\s\S]*?<\/button>/g,'<span class="mrx-resolved">Reaction restored.</span>')});
 }
+import {armDisorientingOpening} from './disorienting-opening.js';

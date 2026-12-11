@@ -2,7 +2,7 @@
   "id": "muertes-reactions",
   "title": "Muerte's Reactions",
   "description": "PF2e reaction opportunities, restricted reaction pools, initiative grants and mythic reminders for Foundry VTT V14.",
-  "version": "14.0.15",
+  "version": "14.0.16",
   "authors": [
     {
       "name": "Muerte"
@@ -42,5 +42,5 @@
   "changelog": "CHANGELOG.md",
   "url": "https://github.com/muerte0666/muertes-reactions",
   "manifest": "https://raw.githubusercontent.com/muerte0666/muertes-reactions/main/manifest.json",
-  "download": "https://github.com/muerte0666/muertes-reactions/releases/download/v14.0.15/muertes-reactions-14.0.15.zip"
+  "download": "https://github.com/muerte0666/muertes-reactions/releases/download/v14.0.16/muertes-reactions-14.0.16.zip"
 }

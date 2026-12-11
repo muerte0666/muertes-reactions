@@ -1,5 +1,5 @@
 export const ID='muertes-reactions';
-export const VERSION='14.0.15';
+export const VERSION='14.0.16';
 export const slug=item=>item?.slug??item?.system?.slug??String(item?.name??'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 export const traits=item=>[...new Set([...(item?.system?.traits?.value??[]),...(item?.traits instanceof Set?item.traits:[])])];
 export const items=actor=>Array.from(actor?.items??[]);
