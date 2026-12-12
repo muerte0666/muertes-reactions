@@ -64,6 +64,22 @@ export async function processEvent(event){
   trace('event',event);
   await resolveDisorientingOpening(event);
   const groups=new Map();
+  // Read persisted prompts once per event, including prompts from before reload.
+  const combat=game.combat,currentTurn=turnKey(combat),priorPrompts=new Map();
+  for(const message of game.messages?.values?.()??[]){
+    const p=message.flags?.[ID]?.prompt;
+    if(p?.combatId!==combat.id||p.turn!==currentTurn)continue;
+    const c=combat.combatants.get?.(p.combatantId)??[...combat.combatants].find(c=>c.id===p.combatantId);
+    if(!c?.actor)continue;
+    let seen=priorPrompts.get(c.id);if(!seen)priorPrompts.set(c.id,seen=new Set());
+    const owned=new Map(items(c.actor).map(i=>[i.id,i]));
+    for(const entry of p.entries??[])if(owned.has(entry.itemId))seen.add(slug(owned.get(entry.itemId)));
+  }
+  const ownersBySlug=new Map();
+  for(const c of combat.combatants)for(const item of items(c.actor)){
+    const id=slug(item);let owners=ownersBySlug.get(id);
+    if(!owners)ownersBySlug.set(id,owners=new Set());owners.add(c);
+  }
   function collect({combatant:c,item,needTarget=false,free=false}){
     if(!c?.actor||!item||promptsMuted(c,item)||cannotReact(c))return;
     const strikeReaction=['reactive-strike','attack-of-opportunity'].includes(slug(item));
@@ -77,7 +93,7 @@ export async function processEvent(event){
     const reason=triggerRejection(candidate,event,c.actor);
     if(reason){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason});return;}
     if(!enabledRule(slug(item)))return;
-    if(prompted.has(`${turnKey(c.parent??game.combat)}:${c.id}:${slug(item)}`)||[...(game.messages?.values?.()??[])].some(m=>{const p=m.flags?.[ID]?.prompt;return p?.combatId===(c.parent??game.combat).id&&p.combatantId===c.id&&p.turn===turnKey(c.parent??game.combat)&&p.entries.some(e=>slug(items(c.actor).find(i=>i.id===e.itemId))===slug(item));})){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Duplicate prompt suppressed'});return;}
+    if(prompted.has(`${turnKey(c.parent??game.combat)}:${c.id}:${slug(item)}`)||priorPrompts.get(c.id)?.has(slug(item))){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Duplicate prompt suppressed'});return;}
     if(slug(item)==='recall-spell'&&!enemies(c.actor,event.actor))return;
     if(items(event.target??event.actor).some(i=>i.flags?.[ID]?.temporaryImmunity?.source===item.uuid&&i.flags[ID].temporaryImmunity.until>game.time.worldTime))return;
     if(!free&&!available(c,item)){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'No eligible reaction pool, frequency charge, or Mythic Point',pools:stateOf(c).pools.map(p=>({id:p.id,remaining:p.remaining})),frequency:item.system?.frequency,mythicPoints:c.actor.system?.resources?.mythicPoints?.value});return;}
@@ -98,8 +114,8 @@ export async function processEvent(event){
   beginDetectors(adapter);
   try{
     for(const [id,detect] of Object.entries(referenceDetectors)){
-      if(!enabledRule(id)||['shield-block','nimble-dodge'].includes(id))continue;
-      for(const c of game.combat.combatants)if(items(c.actor).some(i=>slug(i)===id))trace('reference-check',event,{owner:c.actor.uuid,reaction:id});
+      if(!ownersBySlug.has(id)||!enabledRule(id)||['shield-block','nimble-dodge'].includes(id))continue;
+      for(const c of ownersBySlug.get(id))trace('reference-check',event,{owner:c.actor.uuid,reaction:id});
       adapter.ruleId=id;
       try{await detect(message);}catch(error){diagnostics.push({at:new Date().toISOString(),stage:'detector-error',id,event:key,error:error.message});if(diagnostics.length>2000)diagnostics.shift();}
     }
@@ -132,9 +148,11 @@ export async function processEvent(event){
 }
 export async function postPrompt({combatant:c,entries},event){
   const combat=c.parent??game.combat;
-  entries=entries.filter(e=>![...(game.messages?.values?.()??[])].some(m=>{const p=m.flags?.[ID]?.prompt;return p?.combatId===combat.id&&p.combatantId===c.id&&p.turn===turnKey(combat)&&p.entries.some(old=>old.itemId===e.item.id);}));
+  const currentPrompts=[...(game.messages?.values?.()??[])].filter(m=>{const p=m.flags?.[ID]?.prompt;return p?.combatId===combat.id&&p.combatantId===c.id&&p.turn===turnKey(combat);});
+  const priorItems=new Set(currentPrompts.flatMap(m=>(m.flags[ID].prompt.entries??[]).map(e=>e.itemId)));
+  entries=entries.filter(e=>!priorItems.has(e.item.id));
   if(!entries.length)return;
-  const existing=[...(game.messages?.values?.()??[])].find(message=>{
+  const existing=currentPrompts.find(message=>{
     const p=message.flags?.[ID]?.prompt;
     return p&&p.combatId===combat.id&&p.combatantId===c.id&&p.eventId===event.id&&p.turn===turnKey(combat);
   });

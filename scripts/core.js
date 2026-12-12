@@ -1,5 +1,5 @@
 export const ID='muertes-reactions';
-export const VERSION='14.0.16';
+export const VERSION='14.0.17';
 export const slug=item=>item?.slug??item?.system?.slug??String(item?.name??'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 export const traits=item=>[...new Set([...(item?.system?.traits?.value??[]),...(item?.traits instanceof Set?item.traits:[])])];
 export const items=actor=>Array.from(actor?.items??[]);
@@ -72,6 +72,7 @@ export function refreshTurn(state,actor,settings,turnKey){
 }
 export function refreshEnemyTurn(state,actor,actingActor,turnKey){
   if(state.enemyTurn===turnKey)return state;
+  if(!state.pools.some(p=>['enemy-turn','every-turn'].includes(p.refresh)))return state;
   const next=clone(state);next.enemyTurn=turnKey;
   for(const p of next.pools)if(['enemy-turn','every-turn'].includes(p.refresh))p.remaining=p.refresh==='every-turn'||enemies(actor,actingActor)?p.count:0;
   next.revision++;return next;

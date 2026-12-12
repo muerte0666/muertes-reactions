@@ -44,7 +44,7 @@ export async function advanceTurn(combat){
     let state=stateOf(c);
     if(c.id===combat.combatant?.id)state=refreshTurn(state,c.actor,settings(),key);
     state=refreshEnemyTurn(state,c.actor,combat.combatant?.actor,key);
-    await saveState(c,state);
+    if(JSON.stringify(c.flags?.[ID]?.state)!==JSON.stringify(state))await saveState(c,state);
   }
   await combat.setFlag(ID,'lastAdvanced',key);
 }

@@ -1,3 +1,11 @@
+## 14.0.17 - 2026-12-11
+
+- Index static reaction catalogs once instead of repeatedly scanning them for every owned item during combat events.
+- Skip reference detectors when no combatant owns the matching ability; build the ownership index once per event.
+- Scan persisted chat prompts once per event for duplicate suppression, and once per posted card instead of once per candidate entry.
+- Avoid combatant state writes, indicator checks, and state-change notifications when turn advancement leaves state unchanged. Preserve enemy-turn and every-turn pool refreshes and pool configuration reconciliation.
+- Add regression coverage for unchanged combatants, detector ownership, and chat-history scan counts. All 112 tests pass; live Foundry FPS and network latency have not been measured.
+
 ## 14.0.15
 
 - One opportunity per reaction, creature, and encounter turn; target names on cards.

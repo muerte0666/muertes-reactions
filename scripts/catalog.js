@@ -4,16 +4,21 @@ import {aonCatalog} from './aon-catalog.js';
 import {ID,slug,traits,items,enemies,allied} from './core.js';
 import {SHARE_LIFE,shareLifeLink} from './share-life.js';
 export {referenceCatalog,officialCatalog,aonCatalog};
+// Catalogs are static; resolve them once instead of scanning thousands of rows
+// for every owned item on every combat event. Preserve first-match precedence.
+const catalogById=new Map();
+for(const entry of [...officialCatalog,...aonCatalog])if(!catalogById.has(entry.id))catalogById.set(entry.id,entry);
+const reactionIds=new Set([...catalogById.keys(),...referenceCatalog.map(p=>p.id)]);
 export const strip=s=>String(s??'').replace(/@UUID\[[^\]]+\](?:\{([^}]+)\})?/g,(_m,label)=>label??_m.split('.').at(-1).replace(/]$/,'')).replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&rsquo;|&#39;/g,"'").replace(/\s+/g,' ').trim();
 export function profile(item){
-  const official=officialCatalog.find(p=>p.id===slug(item))??aonCatalog.find(p=>p.id===slug(item));
+  const official=catalogById.get(slug(item));
   const description=item.system?.description?.value??'';
   const match=/<(?:strong|b)>Trigger\s*:?<\/(?:strong|b)>\s*:?(.*?)(?:<\/p>|<br\s*\/?>)/is.exec(description);
   const trigger=strip(match?.[1]??item.system?.trigger?.value??item.system?.trigger??official?.trigger??'');
   return {...official,id:slug(item),name:item.name,traits:traits(item),trigger,mythicCost:official?.mythicCost??(/(?:^|[.!?]\s+)(?:Before you [^.]+?,\s*)?(?:Spend|You spend|spend) (?:a|1|one) Mythic Point\b/i.test(strip(description))?1:0),item};
 }
 export function isReaction(item){
-  return item?.system?.actionType?.value==='reaction'||item?.system?.time?.value==='reaction'||item?.actionCost?.type==='reaction'||officialCatalog.some(p=>p.id===slug(item))||aonCatalog.some(p=>p.id===slug(item))||referenceCatalog.some(p=>p.id===slug(item));
+  return item?.system?.actionType?.value==='reaction'||item?.system?.time?.value==='reaction'||item?.actionCost?.type==='reaction'||reactionIds.has(slug(item));
 }
 export function actorReactions(actor){return items(actor).filter(isReaction).map(profile);}
 export function triggerFamily(trigger,id=''){
