@@ -1,3 +1,9 @@
+## 14.0.18 - 2026-12-13
+
+- Declare the Foundry v14 verified compatibility field while retaining the minimum 14.360 and maximum v14 requirements, correcting the missing-verification warning.
+- Refresh the installation README to the current version. Includes the catalog, detector, chat-scan and unchanged-state performance changes from 14.0.17.
+- No reaction runtime changes in this release. Live multiplayer compatibility and GM turn latency remain unverified.
+
 ## 14.0.17 - 2026-12-11
 
 - Index static reaction catalogs once instead of repeatedly scanning them for every owned item during combat events.
