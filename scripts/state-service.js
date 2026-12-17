@@ -80,6 +80,11 @@ export async function clearIndicators(combat){
   if(!activeGM())return;
   for(const c of combat.combatants??[])for(const i of items(c.actor).filter(i=>i.flags?.[ID]?.indicator===c.uuid))await i.delete();
 }
+const effectUnitSeconds={days:86400,hours:3600,minutes:60,rounds:6};
+function effectDuration(seconds){
+  const [unit, size]=Object.entries(effectUnitSeconds).find(([, size])=>seconds%size===0);
+  return {value:seconds/size,unit,expiry:'turn-start'};
+}
 export async function consume(c,item,options={}){
   if(!activeGM())throw Error('The active GM must resolve reaction use.');
   if(cannotReact(c))throw Error('Dead or unconscious creatures cannot react; hidden, non-visible, or defeated tokens cannot react either.');
@@ -124,7 +129,7 @@ export async function consume(c,item,options={}){
     if(selfEffect)createdEffects=await actor.createEmbeddedDocuments('Item',[selfEffect]);
     const window=frequencyWindow(item);
     if(window&&count>=window.max&&actor.createEmbeddedDocuments){
-      const [cooldown]=await actor.createEmbeddedDocuments('Item',[{name:`Cooldown: ${item.name}`,type:'effect',img:item.img,flags:{[ID]:{cooldown:item.uuid}},system:{slug:`effect-mrx-cooldown-${slug(item)}`,duration:{value:window.seconds,unit:'seconds',expiry:null},start:{value:uses[item.uuid].at,initiative:c.initiative??null},rules:[],description:{value:'<p>This reaction is unavailable until its frequency resets.</p>'}}}]);
+      const [cooldown]=await actor.createEmbeddedDocuments('Item',[{name:`Cooldown: ${item.name}`,type:'effect',img:item.img,flags:{[ID]:{cooldown:item.uuid}},system:{slug:`effect-mrx-cooldown-${slug(item)}`,duration:effectDuration(window.seconds),start:{value:uses[item.uuid].at,initiative:c.initiative??null},rules:[],description:{value:'<p>This reaction is unavailable until its frequency resets.</p>'}}}]);
       if(cooldown)createdEffects.push(cooldown);
     }
 
@@ -136,9 +141,10 @@ export async function consume(c,item,options={}){
       const recipient=immunity[1].toLowerCase()==='you'?actor:globalThis.fromUuidSync?.(immunity[1].toLowerCase()==='the triggering creature'?options.sourceUuid:options.targetUuid);
       const immuneActor=recipient?.actor??recipient;
       const value=/^\d+$/.test(immunity[2])?Number(immunity[2]):1;
-      const seconds=value*({round:6,minute:60,hour:3600,day:86400}[immunity[3].toLowerCase()]);
+      const unit=`${immunity[3].toLowerCase()}s`;
+      const seconds=value*effectUnitSeconds[unit];
       if(immuneActor?.createEmbeddedDocuments){
-        const effects=await immuneActor.createEmbeddedDocuments('Item',[{name:`Temporary Immunity: ${item.name}`,type:'effect',img:item.img,flags:{[ID]:{temporaryImmunity:{source:item.uuid,until:game.time.worldTime+seconds}}},system:{slug:`effect-mrx-immunity-${slug(item)}`,duration:{value:seconds,unit:'seconds',expiry:null},start:{value:game.time.worldTime,initiative:c.initiative??null},rules:[],description:{value:`<p>Temporarily immune to ${escape(item.name)} from ${escape(actor.name)}.</p>`}}}]);
+        const effects=await immuneActor.createEmbeddedDocuments('Item',[{name:`Temporary Immunity: ${item.name}`,type:'effect',img:item.img,flags:{[ID]:{temporaryImmunity:{source:item.uuid,until:game.time.worldTime+seconds}}},system:{slug:`effect-mrx-immunity-${slug(item)}`,duration:{value,unit,expiry:'turn-start'},start:{value:game.time.worldTime,initiative:c.initiative??null},rules:[],description:{value:`<p>Temporarily immune to ${escape(item.name)} from ${escape(actor.name)}.</p>`}}}]);
         createdEffects.push(...effects);
       }
     }
@@ -151,10 +157,23 @@ export async function consume(c,item,options={}){
     if(itemChanged)await item.update({'system.frequency.value':frequency.value});
     throw error;
   }
-  const spent=options.free?null:next.history.at(-1);
-  const receipt=spent?{combatId:c.parent.id,combatantId:c.id,turn:turnKey(c.parent),epoch:next.epoch,revision:spent.revision,undone:false}:null;
-  if(game.settings.get(ID,'postUsedMessages'))await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor,token:c.token}),content:`<section class="mrx-chat">${chatPill()}<strong>${escape(actor.name)}</strong> used @UUID[${item.uuid}]{${escape(item.name)}}.${p.mythicCost?' Spent 1 Mythic Point.':''}${options.targetName?`<p>Target: <strong>${escape(options.targetName)}</strong></p>`:''}<p>${p.id==='nimble-dodge'?'Nimble Dodge grants +2 circumstance AC against the next incoming attack.':'Resolve the reaction’s effects and any reroll using its rules.'}</p>${receipt?'<button type="button" class="mrx-undo" data-mrx-undo title="Restore this spent reaction only; other costs are unchanged"><i class="fas fa-rotate-left" aria-hidden="true"></i> Undo</button>':''}</section>`,whisper:recipients(actor),flags:{[ID]:{resolved:true,receipt}}});
+  if(!options.fromPrompt&&game.settings.get(ID,'postUsedMessages')){
+    const {content,receipt}=usageResult(c,item,next,options);
+    await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor,token:c.token}),content:`<section class="mrx-chat">${chatPill()}${content}</section>`,whisper:recipients(actor),flags:{[ID]:{resolved:true,receipt}}});
+  }
   return next;
+}
+function usageResult(c,item,state,{free,targetName}={}){
+  const spent=free?null:state.history.at(-1);
+  const receipt=spent?{combatId:c.parent.id,combatantId:c.id,turn:turnKey(c.parent),epoch:state.epoch,revision:spent.revision,undone:false}:null;
+  const p=profile(item);
+  const content=`<p class="mrx-resolved"><strong>${escape(c.actor.name)}</strong> used @UUID[${item.uuid}]{${escape(item.name)}}.${p.mythicCost?' Spent 1 Mythic Point.':''}</p>${targetName?`<p>Target: <strong>${escape(targetName)}</strong></p>`:''}<p>${p.id==='nimble-dodge'?'Nimble Dodge grants +2 circumstance AC against the next incoming attack.':'Resolve the reaction’s effects and any reroll using its rules.'}</p>${receipt?'<button type="button" class="mrx-undo" data-mrx-undo title="Restore this spent reaction only; other costs are unchanged"><i class="fas fa-rotate-left" aria-hidden="true"></i> Undo</button>':''}`;
+  return {content,receipt};
+}
+function promptResult(prompt,result,finished=false){
+  const content=finished?prompt.content.replace(/<header>Reaction[^<]*<\/header>/,'<header>Reaction</header>'):prompt.content;
+  const closingTag=content.lastIndexOf('</section>');
+  return closingTag<0?content+result:content.slice(0,closingTag)+result+content.slice(closingTag);
 }
 export function recipients(actor){
   const ids=game.users.filter(u=>u.isGM||actor.testUserPermission(u,'OWNER')).map(u=>u.id);
@@ -197,8 +216,9 @@ export async function resolveRequest(message){
     if(card.turn!==turnKey(combat))throw Error('This reaction opportunity has expired.');
     if(card.used||card.passed)throw Error('This trigger has already been resolved.');
     if(request.pass){
-      await prompt.update({[`flags.${ID}.prompt.passed`]:true,content:prompt.content+'<p class="mrx-passed">Passed � GM may proceed.</p>'});
-      await message.update({content:'<p>Reaction passed.</p>',[`flags.${ID}.resolved`]:true});return;
+      await prompt.update({[`flags.${ID}.prompt.passed`]:true,content:promptResult(prompt,'<p class="mrx-passed">Passed. GM may proceed.</p>',true)});
+      await message.delete();
+      return;
     }
     const entry=card.entries[request.index];if(!entry)throw Error('Invalid reaction selection.');
     const item=c.actor.items.get(entry.itemId);if(!item)throw Error('This actor no longer has that reaction.');
@@ -211,13 +231,14 @@ export async function resolveRequest(message){
         ...c.flags?.[ID]?.promptMutes,[item.id]:{epoch:epoch(combat),untilRound}
       });
       const mutedEntries={...card.mutedEntries,[request.index]:true};
+      const passed=card.entries.every((_entry,index)=>mutedEntries[index]);
       const status=escape(game.i18n.format('MRX.MutedUntil',{ability:item.name,round:untilRound}));
       await prompt.update({
         [`flags.${ID}.prompt.mutedEntries`]:mutedEntries,
-        [`flags.${ID}.prompt.passed`]:card.entries.every((_entry,index)=>mutedEntries[index]),
-        content:`${prompt.content}<p class="mrx-passed">${status}</p>`
+        [`flags.${ID}.prompt.passed`]:passed,
+        content:promptResult(prompt,`<p class="mrx-passed">${status}${passed?' GM may proceed.':''}</p>`,passed)
       });
-      await message.update({content:`<p>${status}</p>`,[`flags.${ID}.resolved`]:true});
+      await message.delete();
       return;
     }
     if(cannotReact(c))throw Error('Dead or unconscious creatures cannot react; hidden, non-visible, or defeated tokens cannot react either.');
@@ -242,13 +263,15 @@ export async function resolveRequest(message){
       await c.actor.update({'flags.pf2e.rollOptions.ac.nimble-dodge':true});
     }
     if(slug(item)===SHARE_LIFE&&!entry.shareLifeId)throw Error('This Share Life opportunity has expired.');
-    try{await consume(c,item,{triggerId:card.eventId,free:entry.free,shareLifeId:entry.shareLifeId,sourceUuid:card.sourceUuid,targetUuid:card.targetUuid,targetName:card.targetName});}catch(error){if(dodge){await dodge.delete();await c.actor.update({'flags.pf2e.rollOptions.ac.nimble-dodge':false});}throw error;}
-    await prompt.update({[`flags.${ID}.prompt.used`]:true,content:prompt.content+'<p class="mrx-resolved">Reaction used.</p>'});
+    let state;
+    try{state=await consume(c,item,{fromPrompt:true,triggerId:card.eventId,free:entry.free,shareLifeId:entry.shareLifeId,sourceUuid:card.sourceUuid,targetUuid:card.targetUuid});}catch(error){if(dodge){await dodge.delete();await c.actor.update({'flags.pf2e.rollOptions.ac.nimble-dodge':false});}throw error;}
     confirmedUse=true;
+    const result=game.settings.get(ID,'postUsedMessages')?usageResult(c,item,state,{free:entry.free}):{content:'<p class="mrx-resolved">Reaction used.</p>',receipt:null};
+    await prompt.update({[`flags.${ID}.prompt.used`]:true,[`flags.${ID}.receipt`]:result.receipt,content:promptResult(prompt,result.content,true)});
     if(game.settings.get(ID,'postAbilityCard'))await item.toMessage({flags:{[ID]:{abilityCard:true}}}, {rollMode:'gmroll'});
 
   }catch(error){
-    const status=confirmedUse?'Reaction used, but the ability card could not be posted':'Reaction not used';
+    const status=confirmedUse?'Reaction used. Chat update failed':'Reaction not used';
     await message.update({content:`<section class="mrx-chat">${chatPill()}<p>${status}. ${escape(error.message)}</p></section>`,[`flags.${ID}.resolved`]:true});
     return;
   }

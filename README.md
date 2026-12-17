@@ -1,10 +1,10 @@
-# Muerte's Reactions 14.0.18
+# Muerte's Reactions 14.0.19
 
 Testing release for Foundry Virtual Tabletop V14 and PF2e 8.1.2+. No socketlib dependency.
 
 ## Installation
 
-Extract `muertes-reactions-14.0.18.zip` into your Foundry User Data `Data/modules/` directory. The resulting file must be `Data/modules/muertes-reactions/module.json`. Restart Foundry and enable **Muerte's Reactions** in the world's module list. For installation through Foundry, paste this manifest URL into Install Module: https://raw.githubusercontent.com/muerte0666/muertes-reactions/main/manifest.json
+Extract `muertes-reactions-14.0.19.zip` into your Foundry User Data `Data/modules/` directory. The resulting file must be `Data/modules/muertes-reactions/module.json`. Restart Foundry and enable **Muerte's Reactions** in the world's module list. For installation through Foundry, paste this manifest URL into Install Module: https://raw.githubusercontent.com/muerte0666/muertes-reactions/main/manifest.json
 
 When PF2e Reaction Checker (`pf2e-reaction`) is also enabled, the active GM disables that conflicting module in this world's configuration and offers a reload. Reload all connected clients. Muerte's Automations remains compatible and enabled.
 

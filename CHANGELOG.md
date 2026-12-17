@@ -1,3 +1,9 @@
+## 14.0.19 - 2026-12-17
+
+- Keep Use, Pass, and Mute results on the original reaction prompt, including the GM Undo button for tracked spending. Remove the completed prompt's decision controls.
+- Use PF2e-supported duration units for reaction cooldowns and temporary immunity effects.
+- Synchronize the runtime version with the install manifest.
+
 ## 14.0.18 - 2026-12-13
 
 - Declare the Foundry v14 verified compatibility field while retaining the minimum 14.360 and maximum v14 requirements, correcting the missing-verification warning.

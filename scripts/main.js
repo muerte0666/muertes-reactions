@@ -87,7 +87,7 @@ async function clearNimbleDodge(event){
 Hooks.on('renderChatMessageHTML',(message,html)=>{
   const root=html instanceof HTMLElement?html:html?.[0];if(!root)return;
   const request=message.flags?.[ID]?.request;
-  if(request?.promptId&&!request.pass&&!Object.hasOwn(request,'muteRounds')&&!message.flags[ID].resolved){
+  if(request?.promptId&&!message.flags[ID].resolved){
     root.hidden=true;
     return;
   }
@@ -128,9 +128,8 @@ Hooks.on('renderChatMessageHTML',(message,html)=>{
       if(Number.isInteger(rounds))await requestUse(message.id,index,false,rounds);
     }));
   });
-  if(card?.used||card?.passed)root.querySelectorAll('[data-mrx-use], [data-mrx-pass]').forEach(b=>b.disabled=true);
+  if(card?.used||card?.passed)root.querySelectorAll('[data-mrx-use], [data-mrx-mute], [data-mrx-pass]').forEach(b=>b.remove());
   const passButton=root.querySelector('[data-mrx-pass]');
-  if(card?.passed&&passButton)passButton.textContent=game.i18n.localize('MRX.Passed');
   if(!card?.used&&!card?.passed)passButton?.addEventListener('click',safe(async()=>{await requestUse(message.id,0,true);}));
   root.querySelectorAll('[data-uuid]').forEach(a=>{if(a.classList.contains('content-link')||a.classList.contains('mrx-ability'))a.addEventListener('click',safe(async()=>{const item=await fromUuid(a.dataset.uuid);item?.sheet?.render({force:true});}));});
 });
