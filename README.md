@@ -1,12 +1,18 @@
-# Muerte's Reactions 14.0.19
+# Muerte's Reactions
 
-Testing release for Foundry Virtual Tabletop V14 and PF2e 8.1.2+. No socketlib dependency.
+**Current release 14.0.19** · [Module profile](https://www.muertesrpg.com/foundry/modules/muertes-reactions)
 
-## Installation
+Track PF2e reaction opportunities, general and restricted reaction pools, and GM/player prompts. Requires Foundry VTT v14. Requires Foundry VTT 14.360+ and PF2e 8.1.2+.
 
-Extract `muertes-reactions-14.0.19.zip` into your Foundry User Data `Data/modules/` directory. The resulting file must be `Data/modules/muertes-reactions/module.json`. Restart Foundry and enable **Muerte's Reactions** in the world's module list. For installation through Foundry, paste this manifest URL into Install Module: https://raw.githubusercontent.com/muerte0666/muertes-reactions/main/manifest.json
+## Install and update
 
-When PF2e Reaction Checker (`pf2e-reaction`) is also enabled, the active GM disables that conflicting module in this world's configuration and offers a reload. Reload all connected clients. Muerte's Automations remains compatible and enabled.
+In Foundry Setup, open **Add-on Modules → Install Module** and paste this public manifest URL.
+
+```text
+https://raw.githubusercontent.com/muerte0666/muertes-reactions/main/manifest.json
+```
+
+Enable the module under **Manage Modules**. Use Foundry's package update control for manifest installs. For a manual install, get the [release ZIP](https://github.com/muerte0666/muertes-reactions/releases/download/v14.0.19/muertes-reactions-14.0.19.zip).
 
 ## At the table
 
@@ -81,3 +87,5 @@ Reaction-use result cards have a small GM-only **Undo** button. It restores the 
 ### Eat Fire and Belch Smoke
 
 Confirming Eat Fire, or posting its native spell card with native reaction tracking enabled, adds Belch Smoke and a linked Holding Smoke effect. Belch Smoke is one action, available through the end of your next turn. Post its action card to consume the stored smoke. The card includes the 5-foot burst within 20 feet and the cloud's one-minute concealment rules; cloud placement and concealment are resolved at the table. Remove Holding Smoke if you speak, inhale, or exhale. Unconsciousness and expiration remove the action automatically. Eat Fire's fire resistance and spell resource costs remain part of normal spell resolution.
+
+[Changelog](CHANGELOG.md)
