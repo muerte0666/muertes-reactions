@@ -165,7 +165,7 @@ const EFFECT_TERMS=['emotion','fear','mental','auditory','visual','death','incap
 const named=(terms,t)=>terms.filter(([,re])=>re.test(t)).map(([x])=>x);
 
 // Triggers with alternatives ("hits you or you fail a save"): a single qualifier does not hold for all of them, their detectors check each.
-const ALTERNATIVES=new Set(['impossible-technique','emergency-targe','vengeful-spite','perfect-clarity','verdant-presence','all-in-my-head','everdistant-defense']);
+const ALTERNATIVES=new Set(['impossible-technique','emergency-targe','vengeful-spite','perfect-clarity','verdant-presence','all-in-my-head','everdistant-defense','reflexive-courage']);
 // Shared qualifiers apply to generic and reference candidates. Missing evidence never
 // establishes a damage type, effect trait, attack mode, or mounted relationship.
 export function triggerRejection(p,event,owner){

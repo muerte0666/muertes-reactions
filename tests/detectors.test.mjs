@@ -209,3 +209,16 @@ test('a free action costs no reaction, and an action is no reaction', async () =
   assert.equal(isReaction(h.me.actor.items[0]), false);
   noErrors();
 });
+
+test('the damage of a monster\'s claw, a vial of vitality and one\'s own roll', async () => {
+  let s = await scene(reaction('reactive-gnaw', 'An adjacent creature deals the owner slashing damage.'));
+  await damage(s.foe, s.me, s.claw, ['piercing']); assert.deepEqual(offered(s.me), []);
+  await damage(s.foe, s.me, s.claw, ['slashing']); assert.deepEqual(offered(s.me), ['reactive-gnaw']);
+  s = await scene(reaction('retaliatory-cleansing', 'You would take damage from an adjacent creature\'s Strike.', {type: 'feat'}), {pc: true});
+  s.me.actor.system.actions = [{ready: true, slug: 'vitality-bomb', weaponTraits: [{name: 'bomb'}, {name: 'vitality'}]}];
+  await damage(s.foe, s.me, s.claw); assert.deepEqual(offered(s.me), ['retaliatory-cleansing']);
+  s = await scene(reaction('reflexive-courage', 'A creature within your reach uses an auditory effect, manipulate action, or move action; makes a ranged attack; or leaves a square during its move action.', {type: 'feat'}), {pc: true, items: [{type: 'effect', slug: 'spell-effect-courageous-anthem'}]});
+  await save(s.me, spellItem(s.foe), 'failure'); await cast(s.ally, spellItem(s.ally)); assert.deepEqual(offered(s.me), [], 'a save of one\'s own, a spell of an ally');
+  await cast(s.foe, spellItem(s.foe)); assert.deepEqual(offered(s.me), ['reflexive-courage']);
+  noErrors();
+});

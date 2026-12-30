@@ -253,7 +253,7 @@ async function reactiveGnaw(message) {
     if (messageType(message, 'damage-roll')) {
         if (hasReaction(message?.target?.token?.combatant) && adjacentEnemy(message.target?.token, message.token)) {
             const rg = actorAction(message?.target?.actor, "reactive-gnaw");
-            if (rg && message?.item?.system?.damage?.damageType === "slashing") {
+            if (rg && damageTypesOf(message).includes("slashing")) {
                 await postInChatTemplate(_uuid(rg), message.target?.token.combatant);
             }
         }
@@ -900,7 +900,7 @@ async function retaliatoryCleansing(message) {
         if (hasReaction(message?.target?.token?.combatant) && adjacentEnemy(message.target?.token, message.token)) {
             const rc = actorFeat(message?.target?.actor, "retaliatory-cleansing");
             if (rc) {
-                if (actorHeldWeapon(message?.target?.actor).filter(a => a.slug === "holy-water" || (a.weaponTraits.filter(b => b.name === "bomb").length > 0 && a.weaponTraits.filter(b => b.name === "positive").length > 0)).length > 0) {
+                if (actorHeldWeapon(message?.target?.actor).filter(a => a.slug === "holy-water" || (a.weaponTraits.filter(b => b.name === "bomb").length > 0 && a.weaponTraits.some(b => b.name === "vitality" || b.name === "positive"))).length > 0) {
                     postInChatTemplate(_uuid(rc), message.target?.token.combatant);
                 }
             }
@@ -1411,11 +1411,10 @@ function interceptAttack(message) {
 function reflexiveCourage(message) {
     let traits = ["manipulate", "move", "auditory"];
 
-    if (traits.some(a => messageWithTrait(message, a))
+    if (messageWithAnyTrait(message, traits)
         || (messageType(message, 'attack-roll') && (message?.item?.isRanged===true || hasOption(message,"item:ranged") || message?.flags?.pf2e?.context?.domains?.includes("ranged-attack-roll")))
     ) {
-        characterWithReaction()
-            .filter(c=>c?.actor)
+        foesWithReaction(message.actor)
             .filter(c=>hasEffect(c.actor, "spell-effect-courageous-anthem"))
             .filter(c=>passesReach(message, c))
             .forEach(cc => {
