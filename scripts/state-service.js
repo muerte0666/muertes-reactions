@@ -6,7 +6,9 @@ export const activeGM=()=>game.user?.id===game.users.activeGM?.id;
 export const enabled=()=>Boolean(game.mrx?.enabled&&game.settings.get(ID,'enabled'));
 export const settings=()=>({base:game.settings.get(ID,'baseReactions'),initial:game.settings.get(ID,'initialReactions'),pools:game.settings.get(ID,'customPools'),now:game.time.worldTime});
 export const epoch=combat=>`${combat?.id}:${combat?.flags?.[ID]?.epoch??'initial'}`;
-export const turnKey=combat=>`${epoch(combat)}:${combat.round}:${combat.turn}:${combat.combatant?.id}`;
+// Identity of a creature's turn. The turn index is deliberately not part of it: it shifts when combatants are
+// added, removed or re-rolled mid-turn, which used to refresh reactions again and expire open prompts.
+export const turnKey=combat=>`${epoch(combat)}:${combat.round}:${combat.combatant?.id}`;
 let chain=Promise.resolve();
 export function serialize(task){const operation=chain.then(task);chain=operation.catch(e=>console.error("Muerte's Reactions",e));return operation;}
 export function stateOf(c){const stored=c?.flags?.[ID]?.state;return stored?.epoch===epoch(c.parent??game.combat)?reconcileState(stored,c.actor,settings()):initialState(c.actor,settings(),epoch(c.parent??game.combat));}
