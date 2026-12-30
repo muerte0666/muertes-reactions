@@ -23,3 +23,9 @@ test('a spent reaction is not refreshed again for the same turn key', () => {
 });
 
 import {restriction} from '../scripts/core.js';
+test('paralyzed blocks reactions except purely mental ones; stunned blocks all', () => {
+  const withCondition = slug => ({items: [{type: 'condition', isActive: true, slug, name: slug}], flags: {}, system: {attributes: {hp: {value: 10}}}, getRollOptions: () => []});
+  assert.equal(restriction(withCondition('paralyzed'), {slug: 'shield-block', traits: []}), 'paralyzed');
+  assert.equal(restriction(withCondition('paralyzed'), {slug: 'counter-thought', traits: ['mental'], mentalOnly: true}), null);
+  assert.equal(restriction(withCondition('stunned'), {slug: 'counter-thought', traits: ['mental'], mentalOnly: true}), 'stunned');
+});

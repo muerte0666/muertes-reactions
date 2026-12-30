@@ -90,7 +90,7 @@ export function restriction(actor,reaction={}){
   const active=items(actor).filter(i=>i.isActive!==false&&(i.type==='condition'||i.type==='effect'));
   // Reactions triggered by dropping to 0 HP (Ferocity, ...) are the only ones a downed creature can still use.
   if(incapacitated(actor)&&!deathReaction(actor,reaction))return 'Dead or unconscious';
-  const blocked=active.find(i=>['stunned','paralyzed','petrified','confused'].includes(slug(i)));
+  const blocked=active.find(i=>['stunned','paralyzed','petrified','confused'].includes(slug(i))&&!(reaction.mentalOnly&&slug(i)==='paralyzed'));
   if(blocked)return blocked.name??slug(blocked);
   const config=actor.flags?.[ID]?.config;
   if((actor.getRollOptions?.(['all'])??[]).includes('ideaform')&&!reaction.mentalOnly)return 'Ideaform: confirm this is a purely mental reaction';
