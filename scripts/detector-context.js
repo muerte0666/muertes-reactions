@@ -71,7 +71,9 @@ export function canReachEnemy(target,source,actor,weapon){
 export const heldItems=(a,s,t)=>items(a).filter(i=>(i.handsHeld??i.system?.equipped?.handsHeld??0)>0&&(slug(i)===s||i.category===s)&&(!t||traits(i).includes(t)));
 export function hasReaction(combatant,actionName){return Boolean(combatant&&context?.available(combatant,actionName??context?.ruleId));}
 export const characterWithReaction=name=>(game.combat?.turns??[]).filter(c=>isActorCharacter(c.actor)&&hasReaction(c,name));
-export const npcWithReaction=name=>(game.combat?.turns??[]).filter(c=>!isActorCharacter(c.actor)&&hasReaction(c,name));
+// Opposition only: neutral creatures and hazards (alliance null) are not the party's enemies, matching the generic matcher's enemies().
+export const isOpposition=a=>a?.alliance==='opposition';
+export const npcWithReaction=name=>(game.combat?.turns??[]).filter(c=>isOpposition(c.actor)&&hasReaction(c,name));
 export function postInChatTemplate(uuid,combatant,actionName,skipDeath=false,needTarget=false,free=false){
   if(!context||!uuid||!combatant)return;
   const item=items(combatant.actor).find(i=>i.uuid===uuid);
