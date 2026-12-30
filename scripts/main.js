@@ -41,15 +41,20 @@ Hooks.once('ready',safe(async()=>{
   }
   if(game.settings.get(ID,'showSplash')||game.settings.get(ID,'lastSplash')!==VERSION){await game.settings.set(ID,'lastSplash',VERSION);new ReactionHome().render({force:true});}
 }));
-Hooks.on('combatStart',safe(combat=>serialize(async()=>{
-  if(!activeGM()||!enabled())return;
+async function beginCombat(combat){
   await initializeCombat(combat);
   for(const c of combat.combatants)if(c.actor)await processEvent({id:`initiative:${combat.id}:${c.id}`,kind:'initiative',actor:c.actor,token:c.token});
+}
+Hooks.on('combatStart',safe(combat=>serialize(async()=>{
+  if(!activeGM()||!enabled())return;
+  await beginCombat(combat);
   await advanceTurn(combat);
   if(combat.combatant?.actor){await processEvent({id:`start:${turnKey(combat)}`,kind:'turn-start',actor:combat.combatant.actor,token:combat.combatant.token});previousTurn={key:turnKey(combat),actor:combat.combatant.actor,token:combat.combatant.token};}
 })));
 Hooks.on('updateCombat',safe((combat,change)=>serialize(async()=>{
   if(!activeGM()||!enabled()||!combat.started||!['turn','round'].some(k=>Object.hasOwn(change,k)))return;
+  // combatStart runs only for the user who starts the fight, who may not be the active GM.
+  if(!combat.flags?.[ID]?.epoch)await beginCombat(combat);
   if(previousTurn&&previousTurn.key!==turnKey(combat))await processEvent({id:`end:${previousTurn.key}`,kind:'turn-end',actor:previousTurn.actor,token:previousTurn.token});
   void sweepPrompts();
   if(previousTurn&&previousTurn.key!==turnKey(combat))await expireEatFire(combat,previousTurn);

@@ -139,3 +139,14 @@ test('the buttons of a prompt are off once the turn or the fight is over', async
   assert.equal(show(card, player).querySelector('[data-mrx-use]').disabled, true, 'also after a reload');
   noErrors();
 });
+
+test('initiative reactions are offered when another GM starts the fight', async () => {
+  const war = () => reaction('war-cry', 'You roll initiative.');
+  for (const here of [true, false]) {
+    await table();
+    const foe = creature({name: 'Orc', items: [war()]}), hero = creature({name: 'Hero', pc: true, x: 3});
+    await start(fight(hero, foe), here);
+    assert.deepEqual(offered(foe), ['war-cry'], here ? 'started here' : 'started by the other GM');
+  }
+  noErrors();
+});
