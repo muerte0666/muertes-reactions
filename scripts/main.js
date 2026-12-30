@@ -194,7 +194,7 @@ Hooks.on('moveToken',safe((token,movement,operation)=>{
 Hooks.on('createItem',safe(async item=>{
   if(!activeGM()||!enabled()||!item.actor||item.flags?.[ID]?.indicator)return;
   // pf2e-thaum-vuln applies Amulet's Abeyance itself; this module only spends the thaumaturge's reaction.
-  void noteThaumAbeyance(item,{activeGM,consume,turnKey,setting:key=>game.settings.get(ID,key)});
+  void serialize(()=>noteThaumAbeyance(item,{activeGM,consume,turnKey,setting:key=>game.settings.get(ID,key)}));
   if(item.type==='condition'&&['unconscious','dead'].includes(slug(item)))await endEatFire(item.actor);
   if(item.type==='condition'&&slug(item)==='dead')return queueEvent({id:`death:${item.uuid}`,kind:'death',actor:item.actor,token:item.actor.getActiveTokens?.()[0]?.document,item});
   if(item.type==='condition')return queueEvent({id:`condition:${item.uuid}:${item.value??item.system?.value?.value}`,kind:'condition',actor:item.actor,token:item.actor.getActiveTokens?.()[0]?.document,condition:slug(item),item});

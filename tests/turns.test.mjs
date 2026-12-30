@@ -179,3 +179,16 @@ test('a player\'s client leaves the end of a fight to the GM', async () => {
   assert.equal(hero.actor.items.length, 1, 'the player deleted nothing');
   noErrors();
 });
+
+test('Amulet\'s Abeyance for two allies at once is one reaction', async () => {
+  await table();
+  game.modules.set('pf2e-thaum-vuln', {active: true}); settings.reactionCheckerHandlesAmulet = false; settings.baseReactions = 2;
+  const thaum = creature({name: 'Thaum', pc: true, items: [reaction('amulets-abeyance', 'The target of your Exploit Vulnerability would damage you or an ally within 15 feet of you.')]});
+  const ally = creature({name: 'Ally', pc: true}), foe = creature({name: 'Orc', x: 1});
+  await start(fight(thaum, ally, foe));
+  const effect = () => ({name: 'Effect: Amulet\'s Abeyance', type: 'effect', slug: 'effect-amulets-abeyance-thaum', system: {context: {origin: {actor: thaum.actor.uuid}}}});
+  await Promise.all([ally, thaum].map(t => t.actor.createEmbeddedDocuments('Item', [effect()]))); await settle();
+  assert.equal(await left(thaum), 1);
+  assert.equal(Object.values(thaum.actor.flags[ID].uses)[0].count, 1);
+  noErrors();
+});
