@@ -3,7 +3,7 @@ import {manualReaction} from './manual.js';
 import {ID,VERSION,slug,traits,items,has,clone,escape} from './core.js';
 import {ReactionHome,ReactionManager,grantTemporary} from './apps.js';
 import {registerSettings,migrateReferenceSettings} from './settings.js';
-import {activeGM,enabled,requestUndo,serialize,initializeCombat,advanceTurn,clearIndicators,resolveRequest,requestUse,turnKey,stateOf,saveState,settings,syncIndicator} from './state-service.js';
+import {activeGM,enabled,requestUndo,serialize,initializeCombat,advanceTurn,clearIndicators,removeIndicator,refreshIndicators,resolveRequest,requestUse,turnKey,stateOf,saveState,settings,syncIndicator} from './state-service.js';
 import {normalizeMessage,processEvent,queueEvent,targeted,noteNativeUse,exportDiagnostics,diagnostics} from './engine.js';
 import {actorReactions,profile} from './catalog.js';
 import {renderRecall} from './recall.js';
@@ -13,7 +13,7 @@ import {tokenMovementEvent} from './movement.js';
 const safe=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(error=>{console.error("Muerte's Reactions",error);ui.notifications.error(error.message);});
 let previousTurn=null;
 Hooks.once('init',()=>{
-  game.mrx={enabled:game.system.id==='pf2e'&&!findConflicts(game.modules).length,skipMovement:false,spend:()=>manualReaction('spend'),restore:()=>manualReaction('restore'),debug:{export:exportDiagnostics,clear:()=>diagnostics.splice(0),entries:diagnostics},home:()=>new ReactionHome().render({force:true}),manager:()=>new ReactionManager().render({force:true}),state:stateOf,reactions:actorReactions,request:requestUse,grantTemporary,notify:event=>queueEvent(event)};
+  game.mrx={enabled:game.system.id==='pf2e'&&!findConflicts(game.modules).length,skipMovement:false,spend:()=>manualReaction('spend'),restore:()=>manualReaction('restore'),debug:{export:exportDiagnostics,clear:()=>diagnostics.splice(0),entries:diagnostics},home:()=>new ReactionHome().render({force:true}),manager:()=>new ReactionManager().render({force:true}),state:stateOf,reactions:actorReactions,request:requestUse,grantTemporary,notify:event=>queueEvent(event),indicators:()=>serialize(()=>refreshIndicators())};
   game.mrx.shareLife=requestShareLife;
   registerSettings(ReactionHome,ReactionManager);
 });
@@ -56,7 +56,9 @@ Hooks.on('updateCombatant',safe((c,change)=>serialize(async()=>{
   if(!activeGM()||!enabled()||!c.parent?.started||!Object.hasOwn(change,'initiative')||!c.actor)return;
   if(!stateOf(c).started&&!c.flags?.[ID]?.initiativeRolled){await c.setFlag(ID,'initiativeRolled',true);await initializeCombat(c.parent);}
 })));
-Hooks.on('deleteCombat',safe(combat=>serialize(async()=>{await clearIndicators(combat);await expireEatFire({...combat,started:false});})));
+Hooks.on('deleteCombat',safe(combat=>serialize(async()=>{await clearIndicators(combat);await expireEatFire({combatants:combat.combatants,started:false});})));
+// Removing a combatant (or its token) must not leave the availability effect on the actor.
+Hooks.on('deleteCombatant',safe(c=>serialize(()=>removeIndicator(c))));
 Hooks.on('createChatMessage',safe(message=>serialize(async()=>{
   if(!activeGM()||!enabled())return;
   if(message.flags?.[ID]?.request){await resolveRequest(message);return;}

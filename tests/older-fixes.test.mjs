@@ -34,6 +34,16 @@ test("Guardian's Deflection is offered when 2 more AC would turn the hit into a 
 });
 
 const marked = token => token.actor.items.filter(i => i.flags?.[ID]?.indicator).length;
+test('a creature that leaves the fight loses its reaction marker', async () => {
+  await table({showIndicators: true});
+  const hero = creature({name: 'Hero', pc: true, owner: player, items: [strike()]}), foe = creature({name: 'Orc', x: 1});
+  const combat = fight(hero, foe); await start(combat);
+  assert.equal(marked(hero), 1);
+  const [gone] = combat.combatants.splice(0, 1);
+  Hooks.callAll('deleteCombatant', gone, {}, gm.id); await settle();
+  assert.equal(marked(hero), 0);
+  noErrors();
+});
 
 test('the marker goes when the fight is deleted', async () => {
   await table({showIndicators: true});

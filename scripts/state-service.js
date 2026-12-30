@@ -54,7 +54,7 @@ export async function advanceTurn(combat){
 // the client's collection. Do not send the same failing write every turn.
 const failedIndicators=new Set();
 export async function syncIndicator(c){
-  if(failedIndicators.has(c.uuid))return;
+  if(!c.actor||failedIndicators.has(c.uuid))return;
   try{await writeIndicator(c);}catch(error){
     failedIndicators.add(c.uuid);
     console.warn("Muerte's Reactions — indicator disabled for this combatant until reload; reaction tracking remains active",c.uuid,error);
@@ -62,7 +62,7 @@ export async function syncIndicator(c){
   }
 }
 async function writeIndicator(c){
-  if(!game.settings.get(ID,'showIndicators')||!c.actor)return;
+  if(!game.settings.get(ID,'showIndicators')){await removeIndicator(c);return;}
   const state=stateOf(c),count=state.pools.reduce((n,p)=>n+p.remaining,0);
   const total=state.pools.reduce((n,p)=>n+p.count,0),status=count===0?'spent':count<total?'partial':'ready';
   const existing=items(c.actor).filter(i=>i.flags?.[ID]?.indicator===c.uuid);
@@ -78,9 +78,17 @@ async function writeIndicator(c){
   }
   for(const i of existing.slice(1))await i.delete();
 }
+export async function removeIndicator(c){
+  if(!activeGM()||!c?.actor)return;
+  for(const i of items(c.actor).filter(i=>i.flags?.[ID]?.indicator===c.uuid))await i.delete();
+}
+export async function refreshIndicators(){
+  if(!activeGM()||!enabled())return;
+  for(const combat of game.combats)if(combat.started)for(const c of combat.combatants)await syncIndicator(c);
+}
 export async function clearIndicators(combat){
   if(!activeGM())return;
-  for(const c of combat.combatants??[])for(const i of items(c.actor).filter(i=>i.flags?.[ID]?.indicator===c.uuid))await i.delete();
+  for(const c of combat.combatants??[])await removeIndicator(c);
 }
 const effectUnitSeconds={days:86400,hours:3600,minutes:60,rounds:6};
 function effectDuration(seconds){

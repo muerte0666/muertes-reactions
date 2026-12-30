@@ -9,7 +9,7 @@ export function registerSettings(Home,Manager){
     showToPlayers:{name:'Send reaction prompts to actor owners',hint:'Prompts also go to GMs. Prompts contain ability rules only; private source roll details remain private.',type:Boolean,default:true},
     targetNotifications:{name:'Pre-roll targeting reminders',hint:'Optional broad reminders for defensive reactions. Confirm the attack and other requirements.',type:Boolean,default:false},
     uiNotifications:{name:'Show UI notifications',type:Boolean,default:false},
-    showIndicators:{name:'Show available / used reaction token effects',type:Boolean,default:true},
+    showIndicators:{name:'Show available / used reaction token effects',type:Boolean,default:true,onChange:()=>void game.mrx?.indicators?.()},
     reactionIcon:{name:'Reaction token icon',hint:'Leave empty for the default icon.',type:String,default:''},
     postUsedMessages:{name:'Post reaction usage messages',type:Boolean,default:true},
     postAbilityCard:{name:'Post ability rules when a prompt is used',type:Boolean,default:false},
