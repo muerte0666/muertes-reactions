@@ -106,6 +106,24 @@ async function endNimbleDodge(combat,every=false){
   for(const c of combat.combatants)for(const effect of items(c.actor))
     if(effect.flags?.[ID]?.nimbleDodge&&(every||effect.isExpired))await effect.delete();
 }
+// A prompt can only be answered in the turn it was made for. This changes the shown card, not the message.
+function updateButtons(root,card){
+  const combat=game.combats.get(card.combatId),stale=!combat?.started||card.turn!==turnKey(combat);
+  const canMute=game.user.isGM||combat?.combatants.get(card.combatantId)?.actor?.isOwner;
+  root.querySelectorAll('[data-mrx-use], [data-mrx-mute], [data-mrx-pass]').forEach(button=>{
+    const {mrxUse,mrxMute}=button.dataset;
+    button.disabled=Boolean(stale||card.mutedEntries?.[mrxUse??mrxMute]||mrxMute!==undefined&&!canMute);
+    button.title=stale?'This reaction opportunity has expired.':'';
+  });
+}
+function updateShownPrompts(){
+  for(const pass of document.querySelectorAll('[data-mrx-pass]')){
+    const root=pass.closest('[data-message-id]'),card=game.messages.get(root?.dataset.messageId)?.flags?.[ID]?.prompt;
+    if(card)updateButtons(root,card);
+  }
+}
+Hooks.on('updateCombat',(_combat,change)=>{if(game.mrx?.enabled&&['turn','round'].some(k=>Object.hasOwn(change,k)))updateShownPrompts();});
+Hooks.on('deleteCombat',()=>{if(game.mrx?.enabled)updateShownPrompts();});
 Hooks.on('renderChatMessageHTML',(message,html)=>{
   const root=html instanceof HTMLElement?html:html?.[0];if(!root)return;
   const request=message.flags?.[ID]?.request;
@@ -129,15 +147,11 @@ Hooks.on('renderChatMessageHTML',(message,html)=>{
     button.disabled=true;try{await requestUse(message.id,Number(button.dataset.mrxUse));}finally{button.disabled=false;}
   })));
   const combat=game.combats.get(card?.combatId);
-  const canMute=game.user.isGM||combat?.combatants.get(card?.combatantId)?.actor?.isOwner;
   root.querySelectorAll('[data-mrx-mute]').forEach(button=>{
     const index=Number(button.dataset.mrxMute);
     if(card?.mutedEntries?.[index]){
       button.textContent=game.i18n.localize('MRX.Muted');
-      const useButton=root.querySelector(`[data-mrx-use="${index}"]`);
-      if(useButton)useButton.disabled=true;
     }
-    button.disabled=!canMute||card?.used||card?.passed||card?.mutedEntries?.[index]||!combat?.started||card?.turn!==turnKey(combat);
     button.addEventListener('click',safe(async()=>{
       const rounds=await foundry.applications.api.DialogV2.wait({
         window:{title:game.i18n.localize('MRX.MutePrompts')},
@@ -155,6 +169,7 @@ Hooks.on('renderChatMessageHTML',(message,html)=>{
   if(card?.used||card?.passed)root.querySelectorAll('[data-mrx-use], [data-mrx-mute], [data-mrx-pass]').forEach(b=>b.remove());
   const passButton=root.querySelector('[data-mrx-pass]');
   if(!card?.used&&!card?.passed)passButton?.addEventListener('click',safe(async()=>{await requestUse(message.id,0,true);}));
+  if(card)updateButtons(root,card);
   root.querySelectorAll('[data-uuid]').forEach(a=>{if(a.classList.contains('content-link')||a.classList.contains('mrx-ability'))a.addEventListener('click',safe(async()=>{const item=await fromUuid(a.dataset.uuid);item?.sheet?.render({force:true});}));});
 });
 Hooks.on('targetToken',safe(targeted));

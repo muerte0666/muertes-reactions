@@ -118,3 +118,24 @@ test('a prompt does not name a creature the players do not know, and does not re
   assert.deepEqual([...card.whisper].sort(), ['gm', 'gm2'], 'the GM decides about a hidden creature');
   noErrors();
 });
+
+test('the buttons of a prompt are off once the turn or the fight is over', async () => {
+  await table();
+  const hero = creature({name: 'Hero', pc: true, owner: player, items: [strike()]}), foe = creature({name: 'Orc', x: 1});
+  const combat = fight(hero, foe); await start(combat); await nextTurn(combat);
+  await move(foe, 5, 0);
+  const [card] = prompts(hero), shown = show(card, player), off = () => ['use', 'mute', 'pass'].map(k => shown.querySelector(`[data-mrx-${k}]`).disabled);
+  game.user = player;
+  try {
+    assert.deepEqual(off(), [false, false, false]);
+    await nextTurn(combat);
+    assert.deepEqual(off(), [true, true, true]);
+    await combat.update({turn: 1, round: 1});
+    assert.deepEqual(off(), [false, false, false], 'the GM went back a turn');
+    await combat.delete();
+    assert.deepEqual(off(), [true, true, true]);
+  } finally { game.user = gm; }
+  const writes = card.writes; await settle(); assert.equal(card.writes, writes, 'nothing is saved for this');
+  assert.equal(show(card, player).querySelector('[data-mrx-use]').disabled, true, 'also after a reload');
+  noErrors();
+});
