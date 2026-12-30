@@ -7,6 +7,31 @@ import {cannotReact, turnKey} from '../scripts/state-service.js';
 import {triggerMatches, profile} from '../scripts/catalog.js';
 
 const ID = 'muertes-reactions';
+test('one card per trigger and creature; a new trigger in the same turn is a new card', async () => {
+  const saved = {game: globalThis.game, ChatMessage: globalThis.ChatMessage};
+  const item = {id: 'I', uuid: 'Item.I', slug: 'x', name: 'X', type: 'action', system: {actionType: {value: 'reaction'}, description: {value: '<p><strong>Trigger</strong> You are hit.</p>'}}};
+  const actor = {uuid: 'Actor.A', name: 'A', type: 'character', items: [item], flags: {}, system: {attributes: {hp: {value: 9}}}, getRollOptions: () => [], testUserPermission: () => true};
+  const messages = new Map(), created = [];
+  const combat = {id: 'C1', round: 1, turn: 0, combatant: {id: 'K'}, flags: {[ID]: {epoch: 'E'}}, started: true};
+  const c = {id: 'K', actor, parent: combat, flags: {}, token: {uuid: 'T'}};
+  Object.assign(globalThis, {
+    ChatMessage: {getSpeaker: () => ({}), create: async data => { const m = {id: String(created.length), ...data, update: async u => { m.content = u.content; }}; created.push(m); messages.set(m.id, m); return m; }},
+    game: {combat, messages, users: Object.assign([{id: 'gm', isGM: true}], {get: () => ({isGM: true})}), user: {id: 'gm'}, time: {worldTime: 0}, i18n: {localize: k => k}, settings: {get: (_m, k) => k === 'promptTimeout' ? 0 : k === 'showToPlayers'}}
+  });
+  try {
+    const entry = () => [{item, free: true}];
+    await postPrompt({combatant: c, entries: entry()}, {id: 'e1', kind: 'attack'});
+    assert.equal(created.length, 1);
+    assert.equal(created[0].flags[ID].prompt.turn, turnKey(combat));
+    await postPrompt({combatant: c, entries: entry()}, {id: 'e1', kind: 'attack'});
+    assert.equal(created.length, 1, 'no second card for the same trigger');
+    await postPrompt({combatant: c, entries: entry()}, {id: 'e2', kind: 'attack'});
+    assert.equal(created.length, 2, 'an offer that was not used does not stop the next one');
+    combat.round = 2;
+    await postPrompt({combatant: c, entries: entry()}, {id: 'e3', kind: 'attack'});
+    assert.equal(created.length, 3, 'offered again next turn');
+  } finally { Object.assign(globalThis, saved); }
+});
 
 test('a downed creature can use only death-triggered reactions, and only at 0 HP', () => {
   const downed = hp => ({items: [{type: 'condition', isActive: true, slug: 'unconscious', name: 'Unconscious'}], flags: {}, system: {attributes: {hp: {value: hp}}}, getRollOptions: () => []});

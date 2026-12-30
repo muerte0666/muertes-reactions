@@ -4,6 +4,7 @@ import {ID,chatPill,slug,traits,items,escape,allied,enemies,eligiblePools,freque
 import {referenceDetectors} from './reference-detectors.js';
 import {subjectIsTarget} from './trigger-text.js';
 import {handledElsewhere} from './integrations.js';
+import {aimAt,occasionOf,sameOccasion} from './occasions.js';
 import {beginDetectors,endDetectors,getEnemyDistance,canReachEnemy} from './detector-context.js';
 import {actorReactions,profile,triggerMatches,triggerFamily,triggerText,referenceCatalog,strip,validateHomebrew,triggerRejection} from './catalog.js';
 import {available,stateOf,turnKey,recipients,enabled,activeGM,serialize,consume,reactionOf,promptsMuted,cannotReact,ownCards} from './state-service.js';
@@ -25,8 +26,15 @@ export async function sweepPrompts(){
 }
 export function exportDiagnostics(){foundry.utils.saveDataToFile(JSON.stringify({version:game.modules?.get(ID)?.version,entries:diagnostics},null,2),'application/json','muertes-reactions-debug.json');}
 
-const promptScopes=new WeakMap();
-const prompted={has(key){return promptScopes.get(game.combat)?.has(key)??false;},add(key){let scope=promptScopes.get(game.combat);if(!scope)promptScopes.set(game.combat,scope=new Set());scope.add(key);},get size(){return promptScopes.get(game.combat)?.size??0;},values(){return (promptScopes.get(game.combat)??new Set()).values();},delete(key){promptScopes.get(game.combat)?.delete(key);}};
+// The reactions offered in each fight, by turn, creature and ability, with the occasion of each offer.
+const offerScopes=new WeakMap();
+const offerKey=(c,item)=>`${turnKey(c.parent??game.combat)}:${c.id}:${slug(item)}`;
+const wasOffered=(c,item,occasion)=>(offerScopes.get(game.combat)?.get(offerKey(c,item))??[]).some(o=>sameOccasion(o,occasion));
+function noteOffer(c,item,occasion){
+  let scope=offerScopes.get(game.combat);if(!scope)offerScopes.set(game.combat,scope=new Map());
+  const key=offerKey(c,item);scope.set(key,[...(scope.get(key)??[]),occasion]);
+  while(scope.size>5000)scope.delete(scope.keys().next().value);
+}
 export function normalizeMessage(message){
   const f=message.flags?.pf2e??{},context=f.context??{},applied=f.appliedDamage;
   const resolve=uuid=>uuid&&globalThis.fromUuidSync?.(uuid);
@@ -73,6 +81,7 @@ export async function processEvent(event){
   const key=`${event.id}:${event.movementSegment??''}:${event.kind}:${event.applied?'applied':'roll'}:${event.target?.uuid??''}:${event.outcome??''}:${(event.traits??[]).join(',')}:${(event.damageTypes??[]).join(',')}`;
   if(processed.has(key))return;
   processed.add(key);if(processed.size>5000)processed.delete(processed.values().next().value);
+  event.occasion=occasionOf(event);
   trace('event',event);
   await resolveDisorientingOpening(event);
   const groups=new Map();
@@ -83,6 +92,7 @@ export async function processEvent(event){
     if(p?.combatId!==combat.id||p.turn!==currentTurn)continue;
     const c=combat.combatants.get?.(p.combatantId)??[...combat.combatants].find(c=>c.id===p.combatantId);
     if(!c?.actor)continue;
+    if(!sameOccasion(p.occasion,event.occasion))continue;
     let seen=priorPrompts.get(c.id);if(!seen)priorPrompts.set(c.id,seen=new Set());
     const owned=new Map(items(c.actor).map(i=>[i.id,i]));
     for(const entry of p.entries??[])if(owned.has(entry.itemId))seen.add(slug(owned.get(entry.itemId)));
@@ -109,7 +119,7 @@ export async function processEvent(event){
     // Another active module (pf2e-thaum-vuln) already offers this reaction's own button: do not duplicate it.
     const elsewhere=handledElsewhere(slug(item));
     if(elsewhere){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:elsewhere});return;}
-    if(prompted.has(`${turnKey(c.parent??game.combat)}:${c.id}:${slug(item)}`)||priorPrompts.get(c.id)?.has(slug(item))){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Duplicate prompt suppressed'});return;}
+    if(wasOffered(c,item,event.occasion)||priorPrompts.get(c.id)?.has(slug(item))){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Duplicate prompt suppressed'});return;}
     if(slug(item)==='recall-spell'&&!enemies(c.actor,event.actor))return;
     if(items(event.target??event.actor).some(i=>i.flags?.[ID]?.temporaryImmunity?.source===item.uuid&&i.flags[ID].temporaryImmunity.until>game.time.worldTime))return;
     if(!free&&!available(c,item)){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'No eligible reaction pool, frequency charge, or Mythic Point',pools:stateOf(c).pools.map(p=>({id:p.id,remaining:p.remaining})),frequency:item.system?.frequency,mythicPoints:c.actor.system?.resources?.mythicPoints?.value});return;}
@@ -159,14 +169,14 @@ export async function processEvent(event){
   }
   for(const group of groups.values()){
     await postPrompt(group,event);
-    for(const e of group.entries)prompted.add(`${turnKey(group.combatant.parent??game.combat)}:${group.combatant.id}:${slug(e.item)}`);
+    for(const e of group.entries)noteOffer(group.combatant,e.item,event.occasion);
   }
-  while(prompted.size>10000)prompted.delete(prompted.values().next().value);
 }
 export async function postPrompt({combatant:c,entries},event){
   const combat=c.parent??game.combat;
   const currentPrompts=[...(game.messages?.values?.()??[])].filter(m=>{const p=m.flags?.[ID]?.prompt;return p?.combatId===combat.id&&p.combatantId===c.id&&p.turn===turnKey(combat);});
-  const priorItems=new Set(currentPrompts.flatMap(m=>(m.flags[ID].prompt.entries??[]).map(e=>e.itemId)));
+  const occasion=event.occasion??{id:event.id};
+  const priorItems=new Set(currentPrompts.filter(m=>sameOccasion(m.flags[ID].prompt.occasion,occasion)).flatMap(m=>(m.flags[ID].prompt.entries??[]).map(e=>e.itemId)));
   entries=entries.filter(e=>!priorItems.has(e.item.id));
   if(!entries.length)return;
   const existing=currentPrompts.find(message=>{
@@ -184,7 +194,7 @@ export async function postPrompt({combatant:c,entries},event){
   // What players may know about the creature: a token hidden by the GM stays secret, and so does a name pf2e hides.
   const trigger=event.token?.uuid?globalThis.fromUuidSync?.(event.token.uuid)??event.token:null,named=event.targetToken??trigger;
   const unseen=!event.target&&trigger?.hidden===true,anonymous=Boolean(named)&&(named.hidden===true||game.pf2e?.settings?.tokens?.nameVisibility===true&&named.playersCanSeeName===false);
-  const card={combatId:combat.id,combatantId:c.id,eventId:event.id,turn:turnKey(combat),used:false,expiresAt:game.settings.get(ID,'promptTimeout')>0?Date.now()+game.settings.get(ID,'promptTimeout')*1000:0,sourceUuid:event.token?.uuid??event.actor?.uuid,targetName:anonymous?'Unknown creature':event.targetToken?.name??event.target?.name??event.token?.name??event.actor?.name??c.actor.name,targetUuid:event.targetToken?.uuid??event.target?.uuid??event.token?.uuid??event.actor?.uuid,entries:entries.map(e=>({itemId:e.item.id,free:Boolean(e.free),needTarget:Boolean(e.needTarget),...(e.shareLifeId&&{shareLifeId:e.shareLifeId})}))};
+  const card={combatId:combat.id,combatantId:c.id,eventId:event.id,occasion,turn:turnKey(combat),used:false,expiresAt:game.settings.get(ID,'promptTimeout')>0?Date.now()+game.settings.get(ID,'promptTimeout')*1000:0,sourceUuid:event.token?.uuid??event.actor?.uuid,targetName:anonymous?'Unknown creature':event.targetToken?.name??event.target?.name??event.token?.name??event.actor?.name??c.actor.name,targetUuid:event.targetToken?.uuid??event.target?.uuid??event.token?.uuid??event.actor?.uuid,entries:entries.map(e=>({itemId:e.item.id,free:Boolean(e.free),needTarget:Boolean(e.needTarget),...(e.shareLifeId&&{shareLifeId:e.shareLifeId})}))};
   const content=`<section class="mrx-chat">${chatPill()}<header>Reaction — await player decision before proceeding</header><p>Target: <strong${anonymous?' data-mrx-name':''}>${escape(card.targetName)}</strong></p>${entries.map((e,index)=>`<div class="mrx-choice"><a class="mrx-ability" data-uuid="${escape(e.item.uuid)}">${escape(e.item.name)}</a><button type="button" data-mrx-use="${index}">${e.free?'Use free action':'Use'}</button><button type="button" data-mrx-mute="${index}">${escape(game.i18n.localize('MRX.MutePrompts'))}</button><details><summary>Trigger</summary><p>${escape(profile(e.item).trigger||'Check the ability’s trigger.')}${profile(e.item).mythicCost?' Costs 1 Mythic Point.':''}</p></details></div>`).join('')}<button type="button" data-mrx-pass>Pass</button></section>`;
 
   let whisper=recipients(c.actor);
@@ -205,9 +215,10 @@ export async function targeted(user,token,isTargeted){
   if(!isTargeted||!activeGM()||!enabled()||!game.combat?.started)return;
   const c=token.combatant??token.document?.combatant;if(!c)return;
   const entries=referenceCatalog.filter(p=>p.detector==='target'||['nimble-dodge','reactive-shield','crane-flutter','hit-the-dirt'].includes(p.id)).map(p=>items(c.actor).find(i=>slug(i)===p.id)).filter(i=>i&&(slug(i)==='nimble-dodge'||game.settings.get(ID,'targetNotifications'))&&enabledRule(slug(i))&&!promptsMuted(c,i)&&available(c,i)).map(item=>({item}));
-  const id=`target:${user.id}:${token.id}:${turnKey(game.combat)}:${Date.now()}`;
+  const about=(token.document??token).uuid,occasion={id:aimAt(about),about};
+  const id=`target:${user.id}:${token.id}:${turnKey(game.combat)}:${occasion.id}:${Date.now()}`;
   const combat=c.parent??game.combat,turn=turnKey(combat);
-  const unprompted=e=>!prompted.has(`${turn}:${c.id}:${slug(e.item)}`);
+  const unprompted=e=>!wasOffered(c,e.item,occasion);
   const fresh=entries.filter(unprompted);
   if(fresh.some(e=>slug(e.item)==='nimble-dodge')){
     // The question waits for a person, so it is asked outside the queue: prompts, uses and turns go on meanwhile.
@@ -221,8 +232,8 @@ export async function targeted(user,token,isTargeted){
   if(fresh.length)await serialize(async()=>{
     if(!combat.started||turnKey(combat)!==turn)return;
     const open=fresh.filter(unprompted);if(!open.length)return;
-    await postPrompt({combatant:c,entries:open},{id,kind:'target'});
-    for(const e of open)prompted.add(`${turn}:${c.id}:${slug(e.item)}`);
+    await postPrompt({combatant:c,entries:open},{id,kind:'target',occasion});
+    for(const e of open)noteOffer(c,e.item,occasion);
   });
 }
 const contextType=message=>message.flags?.pf2e?.context?.type;
