@@ -6,7 +6,7 @@ import {subjectIsTarget} from './trigger-text.js';
 import {handledElsewhere} from './integrations.js';
 import {beginDetectors,endDetectors,getEnemyDistance,canReachEnemy} from './detector-context.js';
 import {actorReactions,profile,triggerMatches,triggerFamily,triggerText,referenceCatalog,strip,validateHomebrew,triggerRejection} from './catalog.js';
-import {available,stateOf,turnKey,recipients,enabled,activeGM,serialize,consume,reactionOf,promptsMuted,cannotReact} from './state-service.js';
+import {available,stateOf,turnKey,recipients,enabled,activeGM,serialize,consume,reactionOf,promptsMuted,cannotReact,ownCards} from './state-service.js';
 import {SHARE_LIFE,shareLifeInRange,shareLifeLink} from './share-life.js';
 const processed=new Set();
 export const diagnostics=[];
@@ -211,7 +211,7 @@ const contextType=message=>message.flags?.pf2e?.context?.type;
 export async function noteNativeUse(message){
   await eatFireNativeUse(message);
   const actor=message.actor,c=message.token?.combatant??actor?.combatant,item=message.item;
-  if(!c||!item||message.flags?.[ID])return;
+  if(!c||!item||message.flags?.[ID]||ownCards.delete(message.id))return;
   const options=message.flags?.pf2e?.context?.options??[];
   const data=profile(item);
   // pf2e posts abilities flagged as death notes (Ferocity, ...) by itself when a combatant is marked defeated: a reminder, not a use.

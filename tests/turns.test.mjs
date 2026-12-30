@@ -16,6 +16,18 @@ test('a reaction that was used stays used after the fight moves to the next crea
   noErrors();
 });
 
+test('the ability card a prompt posts is not a second use of a reaction', async () => {
+  await table({postAbilityCard: true, baseReactions: 2});
+  const hero = creature({name: 'Hero', pc: true, owner: player, items: [strike()]}), foe = creature({name: 'Orc', x: 1});
+  const combat = fight(hero, foe); await start(combat); await nextTurn(combat);
+  await move(foe, 5, 0);
+  await use(prompts(hero)[0], {by: player});
+  assert.equal(await left(hero), 1);
+  assert.deepEqual(warnings, []);
+  await hero.actor.items[0].toMessage(null, {}); await settle();
+  assert.equal(await left(hero), 0, 'a card the player posts still counts');
+});
+
 test('a creature the GM has hidden is offered nothing', async () => {
   await table();
   const hero = creature({name: 'Hero', pc: true, x: 1}), foe = creature({name: 'Orc', hidden: true, items: [strike()]});

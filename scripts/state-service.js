@@ -202,6 +202,8 @@ export async function requestUse(promptId,index=0,pass=false,muteRounds){
   if(!game.users.activeGM)throw Error('A GM must be connected to resolve reaction use.');
   return ChatMessage.create({content:'<p>Reaction request sent to the GM.</p>',whisper:[...new Set([...game.users.filter(u=>u.isGM).map(u=>u.id),game.user.id])],flags:{[ID]:{request:{promptId,index,pass,...(muteRounds===undefined?{}:{muteRounds})}}}});
 }
+// Ability cards this module posted itself: they show a reaction whose use is already counted.
+export const ownCards=new Set();
 export async function resolveRequest(message){
   if(!activeGM()||!enabled())return;
   const request=message.flags?.[ID]?.request;if(!request||message.flags?.[ID]?.resolved)return;
@@ -287,7 +289,7 @@ export async function resolveRequest(message){
     confirmedUse=true;
     const result=game.settings.get(ID,'postUsedMessages')?usageResult(c,item,state,{free:entry.free}):{content:'<p class="mrx-resolved">Reaction used.</p>',receipt:null};
     await prompt.update({[`flags.${ID}.prompt.used`]:true,[`flags.${ID}.receipt`]:result.receipt,content:promptResult(prompt,result.content,true)});
-    if(game.settings.get(ID,'postAbilityCard'))await item.toMessage(null,{mode:'gm'});
+    if(game.settings.get(ID,'postAbilityCard')){const posted=await item.toMessage(null,{mode:'gm'});if(posted?.id)ownCards.add(posted.id);}
 
   }catch(error){
     const status=confirmedUse?'Reaction used. Chat update failed':'Reaction not used';
