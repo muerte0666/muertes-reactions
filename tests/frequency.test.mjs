@@ -8,7 +8,7 @@ const merge = (a, b) => { for (const [k, v] of Object.entries(b)) { if (v instan
 const doc = o => Object.assign(o, {async update(d) { merge(o, expand(d)); return o; }, async setFlag(s, k, v) { return o.update({flags: {[s]: {[k]: v}}}); }});
 const ID = 'muertes-reactions';
 
-test('a reaction that works once per day is used up', async () => {
+test('a reaction that works once per day is used up, and undoing it gives it back', async () => {
   const settings = {enabled: true, baseReactions: 1, initialReactions: 'allow', customPools: [], showIndicators: false, postUsedMessages: true};
   const gm = {id: 'gm', isGM: true}, messages = new Map();
   Object.assign(globalThis, {_replace: v => new Replacement(v), Hooks: {on() {}, once() {}, callAll() {}}, ui: {notifications: {warn() {}}},
@@ -22,10 +22,13 @@ test('a reaction that works once per day is used up', async () => {
   const c = doc({id: 'k', uuid: 'Combat.c.Combatant.k', actor, flags: {}, token: null});
   const combat = doc({id: 'c', started: true, round: 1, turn: 0, combatant: c, combatants: new Map([['k', c]]), flags: {[ID]: {epoch: 'E'}}}); c.parent = combat;
   game.combat = combat; game.combats = new Map([['c', combat]]);
-  const {consume, available, saveState, stateOf} = await import('../scripts/state-service.js');
+  const {consume, available, undoReaction, saveState, stateOf} = await import('../scripts/state-service.js');
   const refresh = async (left = 1) => { const s = structuredClone(stateOf(c)); for (const p of s.pools) p.remaining = left; await saveState(c, s); };
   await refresh(); assert.equal(available(c, item), true);
   await consume(c, item); await refresh();
   assert.equal(available(c, item), false, 'used up for the day');
   game.time.worldTime += 86400; assert.equal(available(c, item), true, 'back on the next day'); game.time.worldTime -= 86400;
+  await refresh(0); await undoReaction([...messages.keys()].at(-1), gm);
+  assert.equal(available(c, item), true, 'back after undo');
+  assert.deepEqual(actor.items.map(i => i.name), ['Lucky Break']);
 });

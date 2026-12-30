@@ -189,9 +189,9 @@ export async function consume(c,item,options={}){
 }
 function usageResult(c,item,state,{free,targetName}={}){
   const spent=free?null:state.history.at(-1);
-  const receipt=spent?{combatId:c.parent.id,combatantId:c.id,turn:turnKey(c.parent),epoch:state.epoch,revision:spent.revision,undone:false}:null;
+  const receipt=spent?{combatId:c.parent.id,combatantId:c.id,itemId:item.id,turn:turnKey(c.parent),epoch:state.epoch,revision:spent.revision,undone:false}:null;
   const p=profile(item);
-  const content=`<p class="mrx-resolved"><strong>${escape(c.actor.name)}</strong> used @UUID[${item.uuid}]{${escape(item.name)}}.${p.mythicCost?' Spent 1 Mythic Point.':''}</p>${targetName?`<p>Target: <strong>${escape(targetName)}</strong></p>`:''}<p>${p.id==='nimble-dodge'?'Nimble Dodge grants +2 circumstance AC against the next incoming attack.':'Resolve the reaction’s effects and any reroll using its rules.'}</p>${receipt?'<button type="button" class="mrx-undo" data-mrx-undo title="Restore this spent reaction only; other costs are unchanged"><i class="fas fa-rotate-left" aria-hidden="true"></i> Undo</button>':''}`;
+  const content=`<p class="mrx-resolved"><strong>${escape(c.actor.name)}</strong> used @UUID[${item.uuid}]{${escape(item.name)}}.${p.mythicCost?' Spent 1 Mythic Point.':''}</p>${targetName?`<p>Target: <strong>${escape(targetName)}</strong></p>`:''}<p>${p.id==='nimble-dodge'?'Nimble Dodge grants +2 circumstance AC against the next incoming attack.':'Resolve the reaction’s effects and any reroll using its rules.'}</p>${receipt?'<button type="button" class="mrx-undo" data-mrx-undo title="Restore this spent reaction and its limited use; other costs are unchanged"><i class="fas fa-rotate-left" aria-hidden="true"></i> Undo</button>':''}`;
   return {content,receipt};
 }
 function promptResult(prompt,result,finished=false){
@@ -337,6 +337,15 @@ export async function requestUndo(resultId){
   if(!game.users.activeGM)throw Error('A GM must be connected.');
   return ChatMessage.create({content:'<p>Reaction undo requested.</p>',whisper:game.users.filter(u=>u.isGM).map(u=>u.id),flags:{[ID]:{request:{undoId:resultId}}}});
 }
+async function restoreFrequency(actor,itemId){
+  const uses=clone(actor.flags?.[ID]?.uses??{}),record=uses[itemId];if(!record)return;
+  if(record.count>1)record.count--;else delete uses[itemId];
+  await actor.update({[`flags.${ID}.uses`]:_replace(uses)});
+  const item=items(actor).find(i=>i.id===itemId);if(!item)return;
+  for(const effect of items(actor).filter(i=>i.flags?.[ID]?.cooldown===item.uuid))await effect.delete();
+  const frequency=item.system?.frequency;
+  if(typeof frequency?.value==='number'&&frequency.value<(frequency.max??1))await item.update({'system.frequency.value':frequency.value+1});
+}
 export async function undoReaction(resultId,user){
   if(!activeGM()||!user?.isGM)throw Error('Only a GM can undo reaction use.');
   const result=game.messages.get(resultId),receipt=result?.flags?.[ID]?.receipt;
@@ -344,6 +353,7 @@ export async function undoReaction(resultId,user){
   const combat=game.combats.get(receipt.combatId),c=combat?.combatants.get(receipt.combatantId);
   if(!combat?.started||!c?.actor||receipt.turn!==turnKey(combat)||receipt.epoch!==stateOf(c).epoch)throw Error('This result has expired. Use the restore command or Manager for a later correction.');
   await restoreReaction(c,receipt.revision);
+  await restoreFrequency(c.actor,receipt.itemId);
   await result.update({[`flags.${ID}.receipt.undone`]:true,content:result.content.replace(/<button\b[^>]*data-mrx-undo[^>]*>[\s\S]*?<\/button>/g,'<span class="mrx-resolved">Reaction restored.</span>')});
 }
 import {armDisorientingOpening} from './disorienting-opening.js';

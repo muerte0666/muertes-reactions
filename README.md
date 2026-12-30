@@ -82,7 +82,7 @@ The shared checks now reject missing qualifying effect traits, damage types and 
 
 In **Configure Settings → Module Settings → Muerte’s Reactions**, toggle **Enable reaction diagnostic logging** on or off. It is off by default and applies to the world; the active GM records the automatic checks.
 
-Reaction-use result cards have a small GM-only **Undo** button. It restores the exact reaction spent by that card, once, during the same combat turn. After the turn changes, use `!mr restore` or Manager for corrections. As with the restore command, Undo restores only the reaction pool, not Mythic Points, frequency charges or ability effects. Free-action results have no reaction to restore. Prompt and result cards include a module/version pill.
+Reaction-use result cards have a small GM-only **Undo** button. It restores the exact reaction spent by that card, once, during the same combat turn. After the turn changes, use `!mr restore` or Manager for corrections. Undo also returns the limited use of the ability, such as "once per day". The restore command still restores the reaction only. Mythic Points and ability effects stay unchanged. Free-action results have no reaction to restore. Prompt and result cards include a module/version pill.
 
 ### Eat Fire and Belch Smoke
 
