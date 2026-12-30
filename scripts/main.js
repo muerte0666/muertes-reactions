@@ -3,7 +3,7 @@ import {manualReaction} from './manual.js';
 import {ID,VERSION,slug,traits,items,has,clone,escape} from './core.js';
 import {ReactionHome,ReactionManager,grantTemporary} from './apps.js';
 import {registerSettings,migrateReferenceSettings} from './settings.js';
-import {activeGM,enabled,requestUndo,serialize,initializeCombat,advanceTurn,clearIndicators,removeIndicator,refreshIndicators,resolveRequest,requestUse,turnKey,stateOf,saveState,settings,syncIndicator} from './state-service.js';
+import {activeGM,enabled,requestUndo,serialize,initializeCombat,lastAdvanced,forgetCombat,advanceTurn,clearIndicators,removeIndicator,refreshIndicators,resolveRequest,requestUse,turnKey,stateOf,saveState,settings,syncIndicator} from './state-service.js';
 import {normalizeMessage,processEvent,queueEvent,targeted,noteNativeUse,exportDiagnostics,diagnostics,sweepPrompts} from './engine.js';
 import {actorReactions,profile} from './catalog.js';
 import {renderRecall} from './recall.js';
@@ -53,7 +53,7 @@ Hooks.on('updateCombat',safe((combat,change)=>serialize(async()=>{
   if(previousTurn&&previousTurn.key!==turnKey(combat))await processEvent({id:`end:${previousTurn.key}`,kind:'turn-end',actor:previousTurn.actor,token:previousTurn.token});
   void sweepPrompts();
   if(previousTurn&&previousTurn.key!==turnKey(combat))await expireEatFire(combat,previousTurn);
-  const priorKey=combat.flags?.[ID]?.lastAdvanced;
+  const priorKey=lastAdvanced(combat);
   await advanceTurn(combat);
   if(combat.combatant?.actor&&priorKey!==turnKey(combat))await processEvent({id:`start:${turnKey(combat)}`,kind:'turn-start',actor:combat.combatant.actor,token:combat.combatant.token});
   previousTurn={key:turnKey(combat),actor:combat.combatant?.actor,token:combat.combatant?.token};
@@ -70,7 +70,7 @@ Hooks.on('updateCombatant',safe((c,change)=>serialize(async()=>{
   if(!activeGM()||!enabled()||!c.parent?.started||!Object.hasOwn(change,'initiative')||!c.actor)return;
   if(!stateOf(c).started&&!c.flags?.[ID]?.initiativeRolled){await c.setFlag(ID,'initiativeRolled',true);await initializeCombat(c.parent);}
 })));
-Hooks.on('deleteCombat',safe(combat=>serialize(async()=>{await clearIndicators(combat);await expireEatFire({combatants:combat.combatants,started:false});})));
+Hooks.on('deleteCombat',safe(combat=>serialize(async()=>{forgetCombat(combat);await clearIndicators(combat);await expireEatFire({combatants:combat.combatants,started:false});})));
 // Removing a combatant (or its token) must not leave the availability effect on the actor.
 Hooks.on('deleteCombatant',safe(c=>serialize(()=>removeIndicator(c))));
 Hooks.on('createChatMessage',safe(message=>serialize(async()=>{

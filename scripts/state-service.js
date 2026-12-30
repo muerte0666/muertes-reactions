@@ -31,17 +31,24 @@ export function available(c,item){
   if(slug(item)===SHARE_LIFE&&!shareLifeLink(c.actor))return false;
   return frequencyAvailable(item,game.time.worldTime,c.actor.flags?.[ID]?.uses??{})&&eligiblePools(stateOf(c),c.actor,reactionOf(item)).length>0&&(!profile(item).mythicCost||Number(c.actor.system?.resources?.mythicPoints?.value)>0);
 }
-export async function saveState(c,state){await c.setFlag(ID,'state',state);await syncIndicator(c);Hooks.callAll('muertes-reactions.stateChanged',c,state);}
+// The combat tracker shows nothing of this, so it is not redrawn.
+export async function saveState(c,state){await c.update({flags:{[ID]:{state}}},{render:false});await syncIndicator(c);Hooks.callAll('muertes-reactions.stateChanged',c,state);}
 export async function initializeCombat(combat){
   if(!activeGM()||!enabled())return;
   if(!combat.flags?.[ID]?.epoch)await combat.setFlag(ID,'epoch',foundry.utils.randomID());
   for(const c of combat.combatants)if(c.actor&&c.flags?.[ID]?.state?.epoch!==epoch(combat))await saveState(c,initialState(c.actor,settings(),epoch(combat)));
 }
+// The turn each combat was last advanced to. Kept in memory: writing it to the combat made pf2e re-prepare every
+// actor of the fight on every client, once per turn. After a reload, or when another GM takes over, the state of the
+// creature whose turn it is still knows it.
+const advanced=new Map();
+export const lastAdvanced=combat=>advanced.get(combat?.id)??combat?.combatant?.flags?.[ID]?.state?.lastTurn;
+export const forgetCombat=combat=>advanced.delete(combat?.id);
 export async function advanceTurn(combat){
   if(!activeGM()||!enabled()||!combat.started)return;
-  const key=turnKey(combat);
-  if(combat.flags?.[ID]?.lastAdvanced===key)return;
+  if(advanced.get(combat.id)===turnKey(combat))return;
   await initializeCombat(combat);
+  const key=turnKey(combat);
   for(const c of combat.combatants){
     if(!c.actor)continue;
     let state=stateOf(c);
@@ -49,7 +56,7 @@ export async function advanceTurn(combat){
     state=refreshEnemyTurn(state,c.actor,combat.combatant?.actor,key);
     if(JSON.stringify(c.flags?.[ID]?.state)!==JSON.stringify(state))await saveState(c,state);
   }
-  await combat.setFlag(ID,'lastAdvanced',key);
+  advanced.set(combat.id,key);
 }
 // A stale synthetic-actor Item can fail on the server even while it remains in
 // the client's collection. Do not send the same failing write every turn.
