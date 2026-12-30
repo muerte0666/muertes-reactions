@@ -1,3 +1,9 @@
+## 14.1.3
+
+Thanks to Umek for contributing this change.
+
+- Return the limited use of an ability, such as "once per day", when Undo is used on its result card. The restore command and Mythic Points are unchanged.
+
 ## 14.1.0
 
 Thanks to Umek for reviewing Reactions and contributing fixes and test coverage.
