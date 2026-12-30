@@ -6,8 +6,12 @@ export const hasEffect=(a,s)=>items(a).find(i=>i.type==='effect'&&slug(i)===s);
 export const hasCondition=(a,s)=>items(a).find(i=>i.type==='condition'&&i.isActive!==false&&slug(i)===s);
 export const hasEffectBySource=(a,s)=>items(a).find(i=>i.type==='effect'&&i.sourceId===s);
 export const hasEffectStart=(a,s)=>items(a).find(i=>i.type==='effect'&&slug(i).startsWith(s));
-export const actorAction=(a,s)=>items(a).find(i=>i.type==='action'&&slug(i)===s&&frequencyAvailable(i,game.time.worldTime));
-export const actorFeat=(a,s)=>items(a).find(i=>i.type==='feat'&&slug(i)===s&&frequencyAvailable(i,game.time.worldTime));
+// The same reaction is a feat on a character and an action on a monster. A passive feat of the same name only grants it.
+export const actorAction=(a,s)=>{
+  const found=items(a).filter(i=>['action','feat'].includes(i.type)&&slug(i)===s&&frequencyAvailable(i,game.time.worldTime));
+  return found.find(i=>i.system?.actionType?.value==='reaction')??found[0];
+};
+export const actorFeat=actorAction;
 export const actorSpell=(a,s)=>items(a).find(i=>i.type==='spell'&&slug(i)===s&&frequencyAvailable(i,game.time.worldTime));
 export const actorFeats=(a,ss)=>items(a).filter(i=>i.type==='feat'&&ss.includes(slug(i)));
 export const actorActionBySource=(a,s)=>items(a).find(i=>i.type==='action'&&i.sourceId===s);

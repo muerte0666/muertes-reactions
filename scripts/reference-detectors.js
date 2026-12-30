@@ -1430,8 +1430,7 @@ async function senseTheUnseen(message) {
     }
     if (message?.flags?.pf2e?.context?.outcome === 'failure' || message?.flags?.pf2e?.context?.outcome === 'criticalFailure') {
         if (game.pf2e.Predicate.test([
-            "action:seek",
-            "feat:sense-the-unseen"
+            "action:seek"
         ], message?.flags?.pf2e?.context?.options || [])) {
             let feat = actorFeat(message?.actor, "sense-the-unseen");
             if (feat) {
