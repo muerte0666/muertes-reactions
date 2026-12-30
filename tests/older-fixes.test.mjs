@@ -108,3 +108,13 @@ test('the reaction list of the Manager shows 300 rows at most and says so', asyn
   app.search = 'Reactive Strike'; data = await app._prepareContext();
   assert.ok(data.rows.length > 0 && data.rows.length < 300); assert.equal(data.truncated, false);
 });
+
+test('Home opens by itself after an update for the GM, not for players', async () => {
+  const {ReactionHome} = await import('../scripts/apps.js'), {render} = ReactionHome.prototype;
+  let opened = 0; ReactionHome.prototype.render = function() { opened++; };
+  try {
+    await table(); settings.lastSplash = 'old'; game.user = player; await reload(); assert.equal(opened, 0, 'player');
+    settings.showSplash = true; await reload(); assert.equal(opened, 1, 'a player who wants it');
+    await table(); settings.lastSplash = 'old'; await reload(); assert.equal(opened, 2, 'GM');
+  } finally { ReactionHome.prototype.render = render; game.user = gm; }
+});

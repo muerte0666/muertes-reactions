@@ -43,7 +43,10 @@ Hooks.once('ready',safe(async()=>{
     const shareLifeName="Muerte's Reactions — Link Share Life";
     if(!game.macros.some(m=>m.name===shareLifeName))await Macro.create({name:shareLifeName,type:'script',img:'icons/magic/life/crosses-trio-red.webp',command:'game.mrx.shareLife().catch(error=>ui.notifications.error(error.message));',ownership:{default:1}});
   }
-  if(game.settings.get(ID,'showSplash')||game.settings.get(ID,'lastSplash')!==VERSION){await game.settings.set(ID,'lastSplash',VERSION);new ReactionHome().render({force:true});}
+  // Home opens by itself for the GM once per release; players only see it if they switch "Show Home every startup" on (default off).
+  const newRelease=game.settings.get(ID,'lastSplash')!==VERSION;
+  if(newRelease)await game.settings.set(ID,'lastSplash',VERSION);
+  if(game.settings.get(ID,'showSplash')||(newRelease&&game.user.isGM))new ReactionHome().render({force:true});
 }));
 async function beginCombat(combat){
   await initializeCombat(combat);
