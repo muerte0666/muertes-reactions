@@ -48,3 +48,19 @@ test('the saving throw of an ally, an enemy or either of two', async () => {
   await check('command-confusion', 'A creature fails its save against a spell cast by you', [s => save(s.foe, s.me)], [s => save(s.me, s.foe)]);
   await check('stonewall', 'An enemy or hazard\'s effect hits you or you fail a Fortitude save against one.', [s => save(s.me, s.foe, 'failure', 'fortitude')], [s => save(s.foe, s.me, 'failure', 'fortitude')], {pc: true});
 });
+
+test('an attack on the owner, whichever way the trigger names it', async () => {
+  const hit = s => attack(s.foe, s.me, s.claw), others = [s => attack(s.foe, s.ally, s.claw), s => attack(s.ally, s.foe, s.friends), s => attack(s.me, s.foe, s.mine)];
+  await check('shell-block', 'A creature adjacent to the turtle targets it with a melee attack.', [hit], others, {name: 'Dragon Turtle'});
+  await check('blocking-counterattack', 'A creature within the black belt\'s reach targets them with a melee attack', [hit], others, {name: 'Black Belt'});
+  await check('displace', 'The amalgamite is hit by a Strike', [hit], others, {name: 'Thephrol'});
+  const crit = s => attack(s.foe, s.me, s.claw, 'criticalSuccess'), othersCrit = [hit, s => attack(s.foe, s.ally, s.claw, 'criticalSuccess'), s => attack(s.ally, s.foe, s.friends, 'criticalSuccess')];
+  await check('divine-deflection', 'The dragon is critically hit by an attack', [crit], othersCrit, {name: 'Empyreal Archdragon'});
+  await check('fiery-blood', 'A creature scores a critical hit on the minotaur', [crit], othersCrit, {name: 'Firehoof Minotaur'});
+  await check('elude-trouble', 'A creature missed you with a melee attack.', [s => attack(s.foe, s.me, s.claw, 'failure')], [hit, s => attack(s.foe, s.ally, s.claw, 'failure')], {pc: true});
+});
+
+test('a creature that brings another to 0 Hit Points', async () => {
+  await check('board-soul', 'The drake reduces a creature to 0 Hit Points', [s => applied(s.me, s.foe, s.mine, 0)], [s => applied(s.foe, s.me, s.claw, 0), s => applied(s.foe, s.ally, s.claw, 0), s => applied(s.me, s.foe, s.mine, 1)]);
+  await check('explosive-end', 'The drake drops to 0 HP', [s => applied(s.foe, s.me, s.claw, 0)], [s => applied(s.me, s.foe, s.mine, 0)]);
+});

@@ -23,12 +23,18 @@ export function normalizeTrigger(text, actorName) {
   if (words.length > 1 && last.length >= 4) {
     steps.push([new RegExp(`\\bthe ${escapeRe(last)}['’]s\\b`, 'gi'), 'your'], [new RegExp(`\\bthe ${escapeRe(last)}\\b`, 'gi'), 'you']);
   }
+  if (/[a-z]dragon$/i.test(last)) steps.push([/\bthe dragon['’]s\b/gi, 'your'], [/\bthe dragon\b/gi, 'you']);
+  // "The amalgamite is hit by a Strike", on a creature with a name of its own: the subject of the sentence is the owner.
+  const subject = /^the ((?!(?:target|triggering|creature|ally|enemy|spell|attack|effect)\b)(?:[a-z-]+ ){0,2}?[a-z-]+) (?:is (?:critically )?(?:hit|targeted|reduced|the target)|reduces|critically hits)\b/i.exec(out)?.[1];
+  if (subject) steps.push([new RegExp(`\\bthe ${escapeRe(subject)}['’]s\\b`, 'gi'), 'your'], [new RegExp(`\\bthe ${escapeRe(subject)}\\b`, 'gi'), 'you']);
   // Proper names ("Chafkhem") appear capitalised and without "the"; require the capital so common words are safe.
   for (const word of words) {
     if (word.length < 4 || GENERIC.has(word.toLowerCase()) || !/^[A-Z]/.test(word)) continue;
     steps.push([new RegExp(`\\b${escapeRe(word)}['’]s\\b`, 'g'), 'your'], [new RegExp(`\\b${escapeRe(word)}\\b`, 'g'), 'you']);
   }
   for (const [re, to] of steps) out = out.replace(re, to);
+  // "A creature adjacent to the turtle targets it", "makes a melee Strike against them": without an ally in the sentence that is the owner.
+  if (/^an? (?:creature|enemy|foe|opponent|attacker)\b/i.test(out) && !ALLY.test(out)) out = out.replace(/\b(against|targets|hits|misses|attacks) (?:it|him|her|them)\b(?! \w+(?:'s)? (?:strike|attack))/gi, '$1 you');
   return out;
 }
 
@@ -73,7 +79,7 @@ export function outcomeAllowed(text, outcome) {
   const tn = t.replace(/\(?\s*(?:but )?(?:does ?n't|doesn't|not)\s+critically\s+\w+(?:\s+at)?\s*\)?/g, ' ');
   const critFail = /critical(?:ly)? (?:miss|fail)/.test(tn) && !/\bor critical(?:ly)? (?:miss|fail)|(?:fails?|misses?) (?:or|and) critical/.test(tn);
   const critSucc = /critical(?:ly)? (?:hit|succe)|critical strike/.test(tn) && !/\bor critical(?:ly)? (?:hit|succe)|(?:hits?|succeeds?) (?:or|and) critical/.test(tn);
-  const wantsSucc = /\bhits?\b|successfully|\bsucceeds?\b|\bsuccess\b/.test(tn), wantsFail = /\bmiss(?:es)?\b|\bfails?\b|\bfailure\b/.test(tn);
+  const wantsSucc = /\bhits?\b|successfully|\bsucceeds?\b|\bsuccess\b/.test(tn), wantsFail = /\bmiss(?:es|ed)?\b|\bfails?\b|\bfailure\b/.test(tn);
   if (critFail && outcome !== 'criticalFailure') return false;
   if (critSucc && outcome !== 'criticalSuccess') return false;
   if (/^(?:fail|miss)/.test(negated) && outcome === 'criticalFailure') return false;
@@ -86,13 +92,13 @@ export function outcomeAllowed(text, outcome) {
 // "You bring a foe to 0 Hit Points" / "you reduce ... to 0": the owner is the one dealing the final blow.
 // "You make/hit/fail ...": the owner is the one acting ("targeting you fails", "within 30 feet of you critically fails" are not).
 export const youActs = t => /(?:^|[,;.]\s*|\b(?:and|or|if|when|while|but)\s+)you (?:make|attempt|miss|hit|fail|critically|succeed|successfully|roll|use|strike)/.test(t);
-export const youCauseZero = t => /\byou (?:bring|reduce|knock|drop|kill|slay|destroy)\b/.test(t);
+export const youCauseZero = t => /\byou (?:(?:bring|reduce|knock|kill)s?|slays?|destroy(?:s)?|drops?(?! to))\b/.test(t);
 export const subjectIsTarget = t => !allyActs(t) && (ALLY.test(t) || /\bcompanion\b/.test(t) || /\b(?:creature|object|enemy)\b[^.]*?\b(?:is|are) (?:targeted|attacked)\b/.test(t));
 
 // The subject of "targeted": the owner ("you are targeted", "targets you") or somebody else
 // ("an ally ... is targeted", "a creature or object within your reach is targeted").
 export function attackSubject(t) {
-  const self = /\b(?:against|targets?|targeting|hits?|strikes?|misses?|attacks?) you\b|\byou (?:is|are|would be|will be) (?:about to be )?(?:critically )?(?:targeted|hit|attacked|the target|reduced)|\byou['’]re (?:critically )?(?:targeted|hit|attacked|the target|reduced)|targeted (?:by|with)[^.]* against you\b/.test(t);
+  const self = /\b(?:against|targets?|targeting|hits?|strikes?|miss(?:es|ed)?|attacks?|critical hit on) you\b|\byou (?:is|are|would be|will be) (?:about to be )?(?:critically )?(?:targeted|hit|attacked|the target|reduced)|\byou['’]re (?:critically )?(?:targeted|hit|attacked|the target|reduced)|targeted (?:by|with)[^.]* against you\b/.test(t);
   if (self) return 'self';
   if (/\b(?:ally|allies|allied|creature|object|companion|another|enemy)\b[^.]*?\b(?:is|are) (?:targeted|attacked)\b/.test(t)) return 'other';
   return /targeted/.test(t) ? 'self' : 'any';
