@@ -26,10 +26,11 @@ export class ReactionManager extends HandlebarsApplicationMixin(ApplicationV2){
   async _prepareContext(){
     if(!game.user.isGM)throw Error('The Reaction Manager is GM-only.');
     const disabled=game.settings.get(ID,'disabledReactions');
-    const rows=catalogRows().filter(r=>`${r.name} ${r.traits??[]} ${r.trigger}`.toLowerCase().includes(this.search.toLowerCase())).map(r=>({...r,enabled:!disabled.includes(r.id),coverage:r.reference?'Reference detector + trigger checks':triggerFamily(r.trigger,r.id)==='review'?'Manual trigger review':'Trigger reminder — confirm requirements'}));
+    const catalog=catalogRows(),matched=catalog.filter(r=>`${r.name} ${r.traits??[]} ${r.trigger}`.toLowerCase().includes(this.search.toLowerCase())).map(r=>({...r,enabled:!disabled.includes(r.id),coverage:r.reference?'Reference detector + trigger checks':triggerFamily(r.trigger,r.id)==='review'?'Manual trigger review':'Trigger reminder — confirm requirements'}));
+    const rows=matched.slice(0,300),catalogIds=new Set(catalog.map(c=>c.id));
     const combatants=Array.from(game.combat?.combatants??[]).filter(c=>c.actor).map(c=>({id:c.id,name:c.actor.name,pools:stateOf(c).pools.map(p=>({...p,combatantId:c.id})),blocked:restriction(c.actor),reactions:actorReactions(c.actor).map(r=>({id:r.item.id,name:r.name,combatantId:c.id}))}));
     const packScan=game.settings.get(ID,'packScan');
-    return {view:this.view,combatView:this.view==='combat',libraryView:this.view==='library',rulesView:this.view==='rules',scanView:this.view==='scan',search:this.search,rows,combatants,catalogCount:catalogRows().length,diagnostics:diagnostics.slice(-10),packCount:packScan.found?.length??0,packErrors:packScan.errors??[],legacyHomebrew:packScan.legacyHomebrew?.length??0,legacyReview:packScan.legacyReview??[],unmatched:(packScan.found??[]).filter(r=>!catalogRows().some(c=>c.id===r.slug)).map(r=>({...r,coverage:'Installed reaction — inspect trigger'}))};
+    return {view:this.view,combatView:this.view==='combat',libraryView:this.view==='library',rulesView:this.view==='rules',scanView:this.view==='scan',search:this.search,rows,truncated:matched.length>rows.length,shown:rows.length,total:matched.length,combatants,catalogCount:catalog.length,diagnostics:diagnostics.slice(-10),packCount:packScan.found?.length??0,packErrors:packScan.errors??[],legacyHomebrew:packScan.legacyHomebrew?.length??0,legacyReview:packScan.legacyReview??[],unmatched:(packScan.found??[]).filter(r=>!catalogIds.has(r.slug)).map(r=>({...r,coverage:'Installed reaction — inspect trigger'}))};
   }
   _onRender(context,options){
     super._onRender?.(context,options);const root=this.element;

@@ -98,3 +98,13 @@ test('the end of a turn is noticed when the active GM left during it', async () 
   assert.deepEqual(offered(hero), ['last-word']);
   noErrors();
 });
+
+test('the reaction list of the Manager shows 300 rows at most and says so', async () => {
+  await table();
+  const {ReactionManager, catalogRows} = await import('../scripts/apps.js'), app = new ReactionManager();
+  app.view = 'library';
+  let data = await app._prepareContext();
+  assert.equal(data.rows.length, 300); assert.equal(data.truncated, true); assert.equal(data.total, catalogRows().length);
+  app.search = 'Reactive Strike'; data = await app._prepareContext();
+  assert.ok(data.rows.length > 0 && data.rows.length < 300); assert.equal(data.truncated, false);
+});
