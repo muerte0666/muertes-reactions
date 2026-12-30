@@ -56,7 +56,7 @@ Hold V while moving a token to suppress movement reminders for a Step, forced mo
 
 Correct the Story recognizes an enemy's critical success on either an attack or saving throw. Its confirmed prompt use costs a reaction and 1 Mythic Point. Resolve the forced reroll and fortune/misfortune interaction with the GM. Before-roll defenses may be reminded only after a roll unless targeting reminders are enabled; confirm applicability before changing a result.
 
-Token indicators are optional and include pool breakdowns. A total can include restricted reactions that cannot pay for the desired ability. Stunned, paralyzed, petrified, confused, unconscious and no-reactions effects restrict use. Paralyzed still allows purely mental reactions. Ferocity-like reactions can be offered for their zero-HP transition without bypassing a separate stunned restriction. Slowed/quickened do not alter reaction capacity.
+Token indicators are optional and include pool breakdowns. A total can include restricted reactions that cannot pay for the desired ability. Stunned, paralyzed, petrified, confused, unconscious and no-reactions effects restrict use. Paralyzed still allows purely mental reactions. Ferocity-like reactions can be offered for their zero-HP transition without bypassing a separate stunned restriction. Slowed/quickened do not alter reaction capacity. In an encounter, a version of Muerte's Auras that supports it spends its aura reactions from the same pools.
 
 ## Validation
 

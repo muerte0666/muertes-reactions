@@ -11,6 +11,7 @@ import {findConflicts,resolveConflicts} from './conflicts.js';
 import {noteThaumAbeyance} from './integrations.js';
 import {consume} from './state-service.js';
 import {requestShareLife} from './share-life.js';
+import {shared} from './shared.js';
 import {tokenMovementEvent} from './movement.js';
 const safe=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(error=>{console.error("Muerte's Reactions",error);ui.notifications.error(error.message);});
 // The creature acting in each fight, so that its turn can end when the next one starts.
@@ -25,6 +26,7 @@ Hooks.once('init',()=>{
   document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseSkip();});
   game.mrx={enabled:game.system.id==='pf2e'&&!findConflicts(game.modules).length,skipMovement:false,spend:()=>manualReaction('spend'),restore:()=>manualReaction('restore'),debug:{export:exportDiagnostics,clear:()=>diagnostics.splice(0),entries:diagnostics},home:()=>new ReactionHome().render({force:true}),manager:()=>new ReactionManager().render({force:true}),state:stateOf,reactions:actorReactions,request:requestUse,grantTemporary,notify:event=>queueEvent(event),indicators:()=>serialize(()=>refreshIndicators())};
   game.mrx.shareLife=requestShareLife;
+  game.mrx.shared=shared;
   registerSettings(ReactionHome,ReactionManager);
 });
 Hooks.once('ready',safe(async()=>{

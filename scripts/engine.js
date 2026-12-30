@@ -4,6 +4,7 @@ import {ID,chatPill,slug,traits,items,escape,allied,enemies,eligiblePools,freque
 import {referenceDetectors} from './reference-detectors.js';
 import {subjectIsTarget} from './trigger-text.js';
 import {handledElsewhere} from './integrations.js';
+import {offeredByAuras} from './shared.js';
 import {beginDetectors,endDetectors,getEnemyDistance,canReachEnemy} from './detector-context.js';
 import {actorReactions,profile,triggerMatches,triggerFamily,triggerText,referenceCatalog,strip,validateHomebrew,triggerRejection} from './catalog.js';
 import {available,stateOf,turnKey,recipients,enabled,activeGM,serialize,consume,reactionOf,promptsMuted,cannotReact,ownCards} from './state-service.js';
@@ -107,7 +108,7 @@ export async function processEvent(event){
     if(reason){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason});return;}
     if(!enabledRule(slug(item)))return;
     // Another active module (pf2e-thaum-vuln) already offers this reaction's own button: do not duplicate it.
-    const elsewhere=handledElsewhere(slug(item));
+    const elsewhere=handledElsewhere(slug(item))??(offeredByAuras(c.token,item,event)?"Muerte's Auras offers this reaction itself":null);
     if(elsewhere){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:elsewhere});return;}
     if(prompted.has(`${turnKey(c.parent??game.combat)}:${c.id}:${slug(item)}`)||priorPrompts.get(c.id)?.has(slug(item))){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Duplicate prompt suppressed'});return;}
     if(slug(item)==='recall-spell'&&!enemies(c.actor,event.actor))return;
