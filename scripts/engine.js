@@ -194,18 +194,30 @@ export async function postPrompt({combatant:c,entries},event){
   return message;
 }
 export function queueEvent(event){return serialize(()=>processEvent(event));}
+const asking=new Set();
 export async function targeted(user,token,isTargeted){
   if(!isTargeted||!activeGM()||!enabled()||!game.combat?.started)return;
   const c=token.combatant??token.document?.combatant;if(!c)return;
   const entries=referenceCatalog.filter(p=>p.detector==='target'||['nimble-dodge','reactive-shield','crane-flutter','hit-the-dirt'].includes(p.id)).map(p=>items(c.actor).find(i=>slug(i)===p.id)).filter(i=>i&&(slug(i)==='nimble-dodge'||game.settings.get(ID,'targetNotifications'))&&enabledRule(slug(i))&&!promptsMuted(c,i)&&available(c,i)).map(item=>({item}));
   const id=`target:${user.id}:${token.id}:${turnKey(game.combat)}:${Date.now()}`;
-  const fresh=entries.filter(e=>!prompted.has(`${turnKey(c.parent??game.combat)}:${c.id}:${slug(e.item)}`));
+  const combat=c.parent??game.combat,turn=turnKey(combat);
+  const unprompted=e=>!prompted.has(`${turn}:${c.id}:${slug(e.item)}`);
+  const fresh=entries.filter(unprompted);
   if(fresh.some(e=>slug(e.item)==='nimble-dodge')){
-    const confirmed=await foundry.applications.api.DialogV2.confirm({window:{title:'Nimble Dodge — attack declaration'},content:`<p>Is ${escape(c.actor.name)} being targeted by an attack? Wait for the player's reaction decision before rolling.</p>`});
+    // The question waits for a person, so it is asked outside the queue: prompts, uses and turns go on meanwhile.
+    if(asking.has(c.id))return;
+    asking.add(c.id);
+    let confirmed;
+    try{confirmed=await foundry.applications.api.DialogV2.confirm({window:{title:'Nimble Dodge — attack declaration'},content:`<p>Is ${escape(c.actor.name)} being targeted by an attack? Wait for the player's reaction decision before rolling.</p>`});}finally{asking.delete(c.id);}
     if(!confirmed)return;
     if(items(c.actor).some(i=>slug(i)==='encumbered'))return;
   }
-  if(fresh.length){await postPrompt({combatant:c,entries:fresh},{id,kind:'target'});for(const e of fresh)prompted.add(`${turnKey(c.parent??game.combat)}:${c.id}:${slug(e.item)}`);}
+  if(fresh.length)await serialize(async()=>{
+    if(!combat.started||turnKey(combat)!==turn)return;
+    const open=fresh.filter(unprompted);if(!open.length)return;
+    await postPrompt({combatant:c,entries:open},{id,kind:'target'});
+    for(const e of open)prompted.add(`${turn}:${c.id}:${slug(e.item)}`);
+  });
 }
 const contextType=message=>message.flags?.pf2e?.context?.type;
 export async function noteNativeUse(message){

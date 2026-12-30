@@ -149,7 +149,7 @@ Hooks.on('renderChatMessageHTML',(message,html)=>{
   if(!card?.used&&!card?.passed)passButton?.addEventListener('click',safe(async()=>{await requestUse(message.id,0,true);}));
   root.querySelectorAll('[data-uuid]').forEach(a=>{if(a.classList.contains('content-link')||a.classList.contains('mrx-ability'))a.addEventListener('click',safe(async()=>{const item=await fromUuid(a.dataset.uuid);item?.sheet?.render({force:true});}));});
 });
-Hooks.on('targetToken',safe((user,token,target)=>serialize(()=>targeted(user,token,target))));
+Hooks.on('targetToken',safe(targeted));
 Hooks.on('preMoveToken',(_token,_movement,operation)=>{
   if(game.mrx?.enabled&&game.mrx.skipMovement)operation.mrxSkip=true;
 });

@@ -28,6 +28,35 @@ test('the ability card a prompt posts is not a second use of a reaction', async 
   assert.equal(await left(hero), 0, 'a card the player posts still counts');
 });
 
+test('the Nimble Dodge question does not hold up the fight, and is asked once', async () => {
+  await table();
+  const rogue = creature({name: 'Rogue', pc: true, owner: player, x: 0, items: [dodge()]}), foe = creature({name: 'Orc', x: 1});
+  const hero = creature({name: 'Hero', pc: true, x: 2, items: [strike()]});
+  await start(fight(rogue, foe, hero));
+  let answer; popup.answer = () => new Promise(r => { answer = r; });
+  const target = () => Hooks.callAll('targetToken', gm, rogue.object, true);
+  target(); await new Promise(r => setTimeout(r, 5));
+  target(); await new Promise(r => setTimeout(r, 5));
+  assert.equal(dialogs.length, 1);
+  const moved = move(foe, 9, 0);
+  assert.equal(await Promise.race([moved.then(() => 'done'), new Promise(r => setTimeout(r, 200, 'waiting for the answer'))]), 'done');
+  assert.deepEqual(offered(hero), ['reactive-strike']);
+  answer(true); await settle(); await settle();
+  assert.deepEqual(offered(rogue), ['nimble-dodge']);
+  noErrors();
+});
+
+test('an answer to the Nimble Dodge question from an earlier turn offers nothing', async () => {
+  await table();
+  const rogue = creature({name: 'Rogue', pc: true, items: [dodge()]}), foe = creature({name: 'Orc', x: 1});
+  const combat = fight(rogue, foe); await start(combat);
+  let answer; popup.answer = () => new Promise(r => { answer = r; });
+  Hooks.callAll('targetToken', gm, rogue.object, true); await new Promise(r => setTimeout(r, 5));
+  combat.turn = 1; Hooks.callAll('updateCombat', combat, {turn: 1}, {});
+  answer(true); await settle(); await settle();
+  assert.deepEqual(offered(rogue), []);
+});
+
 test('a creature the GM has hidden is offered nothing', async () => {
   await table();
   const hero = creature({name: 'Hero', pc: true, x: 1}), foe = creature({name: 'Orc', hidden: true, items: [strike()]});
