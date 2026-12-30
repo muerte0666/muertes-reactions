@@ -214,6 +214,8 @@ export async function noteNativeUse(message){
   if(!c||!item||message.flags?.[ID])return;
   const options=message.flags?.pf2e?.context?.options??[];
   const data=profile(item);
+  // pf2e posts abilities flagged as death notes (Ferocity, ...) by itself when a combatant is marked defeated: a reminder, not a use.
+  if(item.system?.deathNote&&(c.isDefeated||c.defeated))return;
   const activation=!message.flags?.pf2e?.appliedDamage&&(!contextType(message)||contextType(message)==='spell-cast');
   if(activation&&(item.system?.actionType?.value==='reaction'||item.system?.time?.value==='reaction')){
     if(!stateOf(c).history.some(h=>h.triggerId===`native:${message.id}`))await consume(c,item,{triggerId:`native:${message.id}`,nativeFrequencySpent:true});

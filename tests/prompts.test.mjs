@@ -44,3 +44,19 @@ test('victims named in the trigger: you, you or an ally, the owner dying, an all
   assert.ok(!triggerMatches(p("The Dying condition of an ally you're observing would increase."), dying(me), me));
   assert.ok(triggerMatches(p('You hit a creature.'), {kind: 'attack', actor: me, target: hero, outcome: 'success'}, me), '"you hit" is the attacker, not the target');
 });
+
+test('the card pf2e posts by itself when a creature is defeated is not a use of the reaction', async () => {
+  const item = {id: 'F', slug: 'ferocity', type: 'action', system: {deathNote: true, actionType: {value: 'reaction'}}};
+  const combatant = {isDefeated: true, get flags() { throw Error('state was read: the reminder was treated as a use'); }};
+  await noteNativeUse({id: 'm', item, actor: {combatant}, flags: {pf2e: {}}});
+});
+
+test('a trigger behind a translation link is resolved', () => {
+  const saved = globalThis.game;
+  globalThis.game = {i18n: {localize: k => k === 'PF2E.X' ? '<p><strong>Trigger</strong> The monster is reduced to 0 HP.</p>' : k}};
+  try {
+    const item = text => ({slug: 'pt-x', type: 'action', name: 'X', system: {description: {value: text}}});
+    assert.equal(profile(item('<p>@Localize[PF2E.X]</p>')).trigger, 'The monster is reduced to 0 HP.');
+    assert.equal(profile(item('<p>@Localize[PF2E.Missing]</p>')).trigger, '');
+  } finally { globalThis.game = saved; }
+});

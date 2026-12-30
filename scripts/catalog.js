@@ -14,9 +14,11 @@ const catalogById=new Map();
 for(const entry of [...officialCatalog,...aonCatalog])if(!catalogById.has(entry.id))catalogById.set(entry.id,entry);
 const reactionIds=new Set([...catalogById.keys(),...referenceCatalog.map(p=>p.id)]);
 export const strip=s=>String(s??'').replace(/@UUID\[[^\]]+\](?:\{([^}]+)\})?/g,(_m,label)=>label??_m.split('.').at(-1).replace(/]$/,'')).replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&rsquo;|&#39;/g,"'").replace(/\s+/g,' ').trim();
+// Glossary abilities (Attack of Opportunity, Ferocity, ...) store their text as @Localize[KEY].
+const localized=text=>String(text).replace(/@Localize\[([^\]]+)\]/g,(all,key)=>{const t=globalThis.game?.i18n?.localize?.(key);return t&&t!==key?t:all;});
 export function profile(item){
   const official=catalogById.get(slug(item));
-  const description=item.system?.description?.value??'';
+  const description=localized(item.system?.description?.value??'');
   const match=/<(?:strong|b)>Trigger\s*:?<\/(?:strong|b)>\s*:?(.*?)(?:<\/p>|<br\s*\/?>)/is.exec(description);
   const trigger=strip(match?.[1]??item.system?.trigger?.value??item.system?.trigger??official?.trigger??'');
   // Monsters name themselves in their triggers; keep the printed text for display and a "you" form for matching.
