@@ -1,5 +1,5 @@
 import {grantBelchSmoke} from './eat-fire.js';
-import {ID,chatPill,initialState,refreshTurn,refreshEnemyTurn,poolDefinitions,eligiblePools,spend,reactionData,restriction,clone,items,slug,escape,frequencyAvailable,frequencyWindow,reconcileState,incapacitated,deathReaction} from './core.js';
+import {ID,chatPill,initialState,refreshTurn,refreshEnemyTurn,poolDefinitions,eligiblePools,spend,reactionData,restriction,clone,items,slug,escape,frequencyAvailable,frequencyRenewed,frequencyWindow,reconcileState,incapacitated,deathReaction} from './core.js';
 import {profile,isReaction,strip} from './catalog.js';
 import {SHARE_LIFE,createShareLifeLink,shareLifeInRange,shareLifeLink} from './share-life.js';
 export const activeGM=()=>game.user?.id===game.users.activeGM?.id;
@@ -134,7 +134,7 @@ export async function consume(c,item,options={}){
   const actorPatch={};
   const oldUses=clone(actor.flags?.[ID]?.uses??{}),uses=clone(oldUses);
   // Keyed by id: Foundry splits keys that contain dots, such as a UUID, when it saves them.
-  const previous=uses[item.id];
+  const previous=uses[item.id],renewed=frequencyRenewed(item,game.time.worldTime,oldUses);
   const seconds=frequencyWindow(item)?.seconds??86400;
   const within=previous&&game.time.worldTime-previous.at<seconds;
   const count=within?previous.count+1:1;
@@ -144,7 +144,7 @@ export async function consume(c,item,options={}){
   let actorChanged=false,itemChanged=false,createdEffects=[];
   try{
     await actor.update(actorPatch);actorChanged=true;
-    if(typeof frequency?.value==='number'&&!options.nativeFrequencySpent){await item.update({'system.frequency.value':frequency.value-1});itemChanged=true;}
+    if(typeof frequency?.value==='number'&&!options.nativeFrequencySpent){await item.update({'system.frequency.value':(renewed?frequency.max??1:frequency.value)-1});itemChanged=true;}
     if(selfEffect)createdEffects=await actor.createEmbeddedDocuments('Item',[selfEffect]);
     const window=frequencyWindow(item);
     if(window&&count>=window.max&&actor.createEmbeddedDocuments){

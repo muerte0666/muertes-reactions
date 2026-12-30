@@ -128,8 +128,15 @@ export function reactionData(item){
   // General feats granted by guardian class features need explicit eligibility too.
   return {slug:id,traits:ts,aliases:['reactive-strike','attack-of-opportunity'].includes(id)?strike:[]};
 }
-export function frequencyAvailable(item,now=0,uses={}){
-  const f=item?.system?.frequency;if(f&&typeof f.value==='number')return f.value>0;
+// pf2e gives uses back at the start of a turn or round, with the daily preparations or a rest. It leaves these to the table.
+const TIMED={PT1M:60,PT10M:600,PT1H:3600};
+/** The uses counted by pf2e are out of date: the minutes of the frequency have passed since the first of them. */
+export function frequencyRenewed(item,now=0,uses=item?.actor?.flags?.[ID]?.uses??{}){
+  const seconds=TIMED[item?.system?.frequency?.per],record=uses[item?.id];
+  return Boolean(seconds&&record&&now-record.at>=seconds);
+}
+export function frequencyAvailable(item,now=0,uses=item?.actor?.flags?.[ID]?.uses??{}){
+  const f=item?.system?.frequency;if(f&&typeof f.value==='number')return f.value>0||frequencyRenewed(item,now,uses);
   const record=uses[item.id];if(!record)return true;
   const durations={round:6,minute:60,hour:3600,day:86400,'PT1M':60,'PT10M':600,'PT1H':3600,'PT24H':86400};
   const parsed=frequencyWindow(item);

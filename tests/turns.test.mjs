@@ -192,3 +192,22 @@ test('Amulet\'s Abeyance for two allies at once is one reaction', async () => {
   assert.equal(Object.values(thaum.actor.flags[ID].uses)[0].count, 1);
   noErrors();
 });
+
+test('a reaction with a frequency in minutes comes back when they have passed', async () => {
+  await table();
+  const lucky = {...strike(), system: {...strike().system, frequency: {max: 1, per: 'PT10M'}}};
+  const hero = creature({name: 'Hero', pc: true, owner: player, items: [lucky]}), foe = creature({name: 'Orc', x: 1});
+  const combat = fight(hero, foe); await start(combat); await nextTurn(combat);
+  const provoke = async () => { clear(); await nextTurn(combat); await nextTurn(combat); await move(foe, 1, 0, 'step'); await move(foe, 5, 0); return prompts(hero)[0]; };
+  await use(await provoke(), {by: player});
+  assert.equal(await provoke(), undefined, 'not again in the same ten minutes');
+  // pf2e sets the uses back at a turn, a round, a day or a rest, but not after a number of minutes.
+  game.time.worldTime += 600;
+  const card = await provoke();
+  assert.ok(card);
+  await use(card, {by: player});
+  assert.equal(card.flags[ID].prompt.used, true);
+  assert.equal(hero.actor.items[0].system.frequency.value, 0);
+  assert.equal(await provoke(), undefined);
+  noErrors();
+});
