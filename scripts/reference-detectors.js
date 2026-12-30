@@ -2,6 +2,12 @@
 // Apache-2.0; modified for Muerte's Reactions. See THIRD-PARTY-NOTICES.md.
 import {damageTypesOf,calculateDegreeOfSuccess,hasEffect,heldItems,messageType,failureMessageOutcome,criticalFailureMessageOutcome,successMessageOutcome,criticalSuccessMessageOutcome,anyFailureMessageOutcome,anySuccessMessageOutcome,hasOption,actorActionBySource,actorSpellBySource,actorFeatBySource,canReachEnemy,passesReach,adjacentEnemy,getEnemyDistance,nonReach,actorHeldWeapon,hasReachWeapon,isTargetCharacter,isActorCharacter,isNPC,_uuid,hasReaction,characterWithReaction,npcWithReaction,alliesWithReaction,foesWithReaction,hasCondition,hasEffectBySource,hasEffectStart,actorAction,actorSpell,actorFeat,actorFeats,postTargetInChatTemplate,postInChatTemplate,hasLoadedFirearmOrCrossbow,spellWithTrait,messageWithTrait,messageWithAnyTrait,hasExploitVulnerabilityEffect} from "./detector-context.js";
 import {enemies} from "./core.js";
+/** A saving throw against something that comes from an enemy. An unknown source counts, the player can still pass. */
+async function againstEnemy(message) {
+    const origin = message?.flags?.pf2e?.origin;
+    const source = (origin?.uuid ? await fromUuid(origin.uuid) : null)?.actor ?? (origin?.actor ? await fromUuid(origin.actor) : null);
+    return !source || enemies(message.actor, source);
+}
 async function youreNext(message) {
  if(!message.flags?.pf2e?.appliedDamage||message.flags.pf2e.appliedDamage.isHealing||message.actor?.system?.attributes?.hp?.value!==0)return;
  const origin=message.flags?.pf2e?.origin;
@@ -244,6 +250,11 @@ async function vengefulSpite(message) {
                     await postInChatTemplate(_uuid(vs), message.target?.token?.combatant);
                 }
             }
+        }
+    } else if (messageType(message, "saving-throw") && criticalFailureMessageOutcome(message) && hasReaction(message?.token?.combatant)) {
+        const vs = actorAction(message.actor, "vengeful-spite");
+        if (vs && damageTypesOf(message).length > 0 && await againstEnemy(message)) {
+            postInChatTemplate(_uuid(vs), message.token.combatant);
         }
     }
 }
@@ -507,24 +518,14 @@ async function cheatDeath(message) {
 }
 
 async function cleave(message) {
-    if (messageType(message, 'damage-roll')) {
-        if (hasReaction(message?.actor?.combatant)) {
-            const cleave = actorFeat(message.actor, "cleave");
-            if (cleave && message?.item?.isMelee) {
-                if (message.target?.actor.system.attributes.hp.value <= Number(message.rolls?.[0]?.total??0)) {
-
-                    const adjEnemies = game.combat?.turns?.filter(a => a.actor && !isActorCharacter(a.actor))
-                        .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
-                        .filter(a => adjacentEnemy(message.target?.token, a.token))
-                        .filter(a => a.actor?.system?.attributes?.hp?.value > 0);
-
-                    if (adjEnemies.length > 0) {
-                        postInChatTemplate(_uuid(cleave), message.actor.combatant);
-                    }
-                }
-            }
-        }
-    }
+    const applied = message.flags?.pf2e?.appliedDamage;
+    if (!applied || applied.isHealing || message.actor?.system?.attributes?.hp?.value !== 0) return;
+    const origin = message.flags.pf2e.origin?.uuid, strike = origin ? await fromUuid(origin) : null, combatant = strike?.actor?.combatant;
+    if (!strike?.isMelee || !enemies(strike.actor, message.actor) || !hasReaction(combatant)) return;
+    const cleave = actorFeat(strike.actor, "cleave");
+    const next = (game.combat?.turns ?? []).some(a => enemies(strike.actor, a.actor) && a.actor.uuid !== message.actor.uuid
+        && a.actor.system?.attributes?.hp?.value > 0 && adjacentEnemy(message.token, a.token));
+    if (cleave && next) postInChatTemplate(_uuid(cleave), combatant);
 }
 
 async function shieldBlock(message) {
@@ -615,7 +616,7 @@ async function verdantPresence(message) {
         if (message?.item && isActorCharacter(message?.actor)) {
             if (hasReaction(message?.token?.combatant)) {
                 const verdant_presence = actorFeat(message?.actor, "verdant-presence");
-                if (verdant_presence && message?.item?.system?.traditions.value.includes("primal")) {
+                if (verdant_presence && (message.flags.pf2e.casting?.tradition ?? message.item.system?.traits?.traditions?.[0]) === "primal") {
                     postInChatTemplate(_uuid(verdant_presence), message?.token?.combatant);
                 }
             }
@@ -1086,7 +1087,7 @@ async function twinRiposte(message) {
 }
 
 async function perfectClarity(message) {
-    if (messageType(message, 'attack-roll')) {
+    if (messageType(message, 'attack-roll') || (messageType(message, "saving-throw") && (hasOption(message, "check:statistic:will") || message.flags.pf2e.context.domains?.includes("will")))) {
         if (anyFailureMessageOutcome(message)) {
             if (hasReaction(message?.token?.combatant)) {
                 const perfect_clarity = actorFeat(message?.actor, "perfect-clarity");
@@ -1220,7 +1221,7 @@ async function emergencyTarge(message) {
     } else if (messageType(message, 'attack-roll') && anySuccessMessageOutcome(message)) {
         if (hasReaction(message?.target?.token?.combatant)) {
             const emergency_targe = actorFeat(message?.target?.actor, "emergency-targe");
-            if (emergency_targe && message?.item?.isMelee) {
+            if (emergency_targe) {
                 postInChatTemplate(_uuid(emergency_targe), message.target?.token.combatant);
             }
         }
@@ -1228,16 +1229,14 @@ async function emergencyTarge(message) {
 }
 
 async function impossibleTechnique(message) {
-    if (messageType(message, 'attack-roll') && anySuccessMessageOutcome(message)) {
-        if (hasReaction(message?.target?.token?.combatant)) {
-            const impossible_technique = actorFeat(message?.target?.actor, "impossible-technique");
-            if (impossible_technique
-                && !hasCondition(message?.target?.actor, "fatigued")
-                && message?.target?.actor?.armorClass?.parent?.item?.type !== "armor"
-            ) {
-                postInChatTemplate(_uuid(impossible_technique), message.target?.token.combatant);
-            }
-        }
+    const hit = messageType(message, 'attack-roll') && anySuccessMessageOutcome(message);
+    const failed = messageType(message, "saving-throw") && anyFailureMessageOutcome(message) && await againstEnemy(message);
+    if (!hit && !failed) return;
+    const actor = hit ? message.target?.actor : message.actor, combatant = (hit ? message.target?.token : message.token)?.combatant;
+    if (!hasReaction(combatant)) return;
+    const impossible_technique = actorFeat(actor, "impossible-technique");
+    if (impossible_technique && !hasCondition(actor, "fatigued") && actor?.armorClass?.parent?.item?.type !== "armor") {
+        postInChatTemplate(_uuid(impossible_technique), combatant);
     }
 }
 
@@ -1498,8 +1497,11 @@ async function schadenfreude(message) {
         if (hasReaction(message?.token?.combatant) && criticalFailureMessageOutcome(message)) {
             const _s = actorSpell(message.actor, "schadenfreude");
             if (_s) {
-                let prepared = Object.values(_s.spellcasting.system.slots).map(i=>i.prepared).flat()
-                if (prepared.find(p=>p.id === _s.id && !p.expended)) {
+                // Only prepared spells are listed in the slots; a spontaneous caster needs any slot, an innate spell none.
+                const entry = _s.spellcasting, slots = Object.values(entry?.system?.slots ?? {});
+                const ready = entry?.isPrepared ? slots.flatMap(i => i.prepared ?? []).some(p => p?.id === _s.id && !p.expended)
+                    : !entry?.isSpontaneous || slots.some(i => i.value > 0);
+                if (ready) {
                     await postInChatTemplate(_uuid(_s), message.token.combatant)
                 }
             }

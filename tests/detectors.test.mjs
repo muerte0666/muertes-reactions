@@ -98,6 +98,39 @@ test('a creature that passes through the reach leaves a square in it', async () 
   noErrors();
 });
 
+test('every alternative of a trigger counts', async () => {
+  const feat = {type: 'feat'}, pc = {pc: true}, fear = s => spellItem(s.foe);
+  const cases = [
+    ['impossible-technique', 'An enemy\'s attack hits you or you fail a saving throw against an enemy\'s ability.', [s => attack(s.foe, s.me, s.claw), s => save(s.me, fear(s), 'failure')], [s => attack(s.foe, s.me, s.claw, 'failure'), s => save(s.me, fear(s), 'success'), s => attack(s.foe, s.ally, s.claw)]],
+    ['emergency-targe', 'An enemy you\'re aware of hits you with a Strike or a spell attack, or you fail a save against an enemy\'s spell.', [s => attack(s.foe, s.me, s.claw), s => attack(s.foe, s.me, fear(s)), s => save(s.me, fear(s), 'failure')], [s => attack(s.foe, s.me, s.claw, 'failure')]],
+    ['perfect-clarity', 'You fail or critically fail an attack roll or Will save.', [s => attack(s.me, s.foe, s.mine, 'failure'), s => save(s.me, fear(s), 'failure')], [s => save(s.me, fear(s), 'failure', 'reflex'), s => save(s.ally, fear(s), 'failure')]],
+    ['verdant-presence', 'You take damage or cast a primal spell.', [s => damage(s.foe, s.me, s.claw), s => cast(s.me, spellItem(s.me, {system: {traits: {value: [], traditions: ['primal']}}}), {flags: {casting: {tradition: 'primal'}}})], [s => cast(s.me, spellItem(s.me)), s => damage(s.foe, s.ally, s.claw)]],
+    ['all-in-my-head', 'You would take damage from a Strike or spell that doesn\'t have the death trait or otherwise cause instant death.', [s => damage(s.foe, s.me, s.claw)], [s => damage(s.foe, s.me, spellItem(s.foe, {traits: ['death']}))]],
+    ['cleave', 'Your melee Strike reduces an enemy to 0 Hit Points, and another enemy is adjacent to that creature.', [s => applied(s.me, s.foe, s.mine, 0)], [s => applied(s.me, s.foe, s.mine, 1), s => applied(s.ally, s.foe, s.friends, 0), async s => { await applied(s.me, s.foe2, s.mine, 3); s.foe.actor.system.attributes.hp.value = 0; return applied(s.me, s.foe2, s.mine, 0); }]]
+  ];
+  for (const [slug, trigger, yes, no] of cases) {
+    for (const event of yes) { const s = await scene(reaction(slug, trigger, feat), pc); await event(s); assert.deepEqual(offered(s.me), [slug], String(event)); }
+    for (const event of no) { const s = await scene(reaction(slug, trigger, feat), pc); await event(s); assert.deepEqual(offered(s.me), [], String(event)); }
+  }
+  const spite = () => scene(reaction('vengeful-spite', 'A foe critically hits the owner, or the owner critically fails their save against a foe\'s damaging effect'));
+  let s = await spite(); await attack(s.foe, s.me, s.claw, 'criticalSuccess'); assert.deepEqual(offered(s.me), ['vengeful-spite']);
+  s = await spite(); await save(s.me, spellItem(s.foe, {system: {damage: {a: {type: 'fire'}}}}), 'criticalFailure'); assert.deepEqual(offered(s.me), ['vengeful-spite']);
+  s = await spite(); await attack(s.foe, s.me, s.claw); await save(s.me, spellItem(s.foe), 'criticalFailure'); assert.deepEqual(offered(s.me), [], 'a hit, and an effect without damage');
+  noErrors();
+});
+
+test('Schadenfreude is offered to a spontaneous caster with a slot left', async () => {
+  const spell = {slug: 'schadenfreude', name: 'Schadenfreude', type: 'spell', system: {time: {value: 'reaction'}, description: {value: '<p><strong>Trigger</strong> You critically fail a saving throw against a foe\'s effect.</p>'}}};
+  for (const [entry, expected] of [
+    [{isSpontaneous: true, system: {slots: {slot1: {value: 1, max: 3}}}}, ['schadenfreude']], [{isSpontaneous: true, system: {slots: {slot1: {value: 0, max: 3}}}}, []],
+    [{isPrepared: true, system: {slots: {slot1: {prepared: [{id: null}]}}}}, []], [{isInnate: true, system: {slots: {}}}, ['schadenfreude']]
+  ]) {
+    const s = await scene(spell, {pc: true}); s.me.actor.items[0].spellcasting = entry;
+    await save(s.me, spellItem(s.foe), 'criticalFailure');
+    assert.deepEqual(offered(s.me), expected);
+  }
+});
+
 test('old homebrew reactions are found and wait for review, they are not switched on by themselves', async () => {
   await table();
   const {migrateReferenceSettings} = await import('../scripts/settings.js');

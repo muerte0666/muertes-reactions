@@ -162,6 +162,8 @@ const DAMAGE_TERMS=['acid','bleed','bludgeoning','cold','electricity','fire','fo
 const EFFECT_TERMS=['emotion','fear','mental','auditory','visual','death','incapacitation','unholy','holy','magical','divine','arcane','occult','primal','poison','disease'].map(x=>[x,new RegExp('\\b'+x+'(?: trait| effect| spell)|effect with (?:the )?'+x+'(?: or| trait)')]);
 const named=(terms,t)=>terms.filter(([,re])=>re.test(t)).map(([x])=>x);
 
+// Triggers with alternatives ("hits you or you fail a save"): a single qualifier does not hold for all of them, their detectors check each.
+const ALTERNATIVES=new Set(['impossible-technique','emergency-targe','vengeful-spite','perfect-clarity','verdant-presence','all-in-my-head']);
 // Shared qualifiers apply to generic and reference candidates. Missing evidence never
 // establishes a damage type, effect trait, attack mode, or mounted relationship.
 export function triggerRejection(p,event,owner){
@@ -170,6 +172,7 @@ export function triggerRejection(p,event,owner){
     if(!event.target?.uuid||!shareLifeLink(owner,event.target.uuid))return 'Damage recipient is outside the active Share Life link';
     return null;
   }
+  if(ALTERNATIVES.has(p.id))return null;
   const t=triggerText(p).toLowerCase().replace(/[’]/g,"'"), ts=event.traits??[];
   const targeted=event.target?.uuid===owner.uuid,self=event.actor?.uuid===owner.uuid;
   if(event.kind==='damage'&&/\b(?:damages?|deals?[^.]*damage to) you\b/.test(t)&&!YOU_OR_ALLY.test(t)&&!targeted)return 'Requires damage to the reacting creature';
