@@ -3,6 +3,7 @@ import {officialCatalog,aonCatalog,referenceCatalog,triggerFamily,actorReactions
 import {stateOf,correctPool,serialize,saveState,turnKey,settings,activeGM} from './state-service.js';
 import {diagnostics,postPrompt,exportDiagnostics} from './engine.js';
 import {convertLegacyHomebrew} from './legacy.js';
+import {handledElsewhere} from './integrations.js';
 const {ApplicationV2,HandlebarsApplicationMixin,DialogV2}=foundry.applications.api;
 const base={classes:['mrx-app'],window:{resizable:true},position:{width:960,height:740}};
 export const catalogRows=()=>{
@@ -26,7 +27,7 @@ export class ReactionManager extends HandlebarsApplicationMixin(ApplicationV2){
   async _prepareContext(){
     if(!game.user.isGM)throw Error('The Reaction Manager is GM-only.');
     const disabled=game.settings.get(ID,'disabledReactions');
-    const catalog=catalogRows(),matched=catalog.filter(r=>`${r.name} ${r.traits??[]} ${r.trigger}`.toLowerCase().includes(this.search.toLowerCase())).map(r=>({...r,enabled:!disabled.includes(r.id),coverage:r.reference?'Reference detector + trigger checks':triggerFamily(r.trigger,r.id)==='review'?'Manual trigger review':'Trigger reminder — confirm requirements'}));
+    const catalog=catalogRows(),matched=catalog.filter(r=>`${r.name} ${r.traits??[]} ${r.trigger}`.toLowerCase().includes(this.search.toLowerCase())).map(r=>({...r,enabled:!disabled.includes(r.id),coverage:handledElsewhere(r.id)?'Handled by pf2e-thaum-vuln (reaction is counted here)':r.reference?'Reference detector + trigger checks':triggerFamily(r.trigger,r.id)==='review'?'Manual trigger review':'Trigger reminder — confirm requirements'}));
     const rows=matched.slice(0,300),catalogIds=new Set(catalog.map(c=>c.id));
     const combatants=Array.from(game.combat?.combatants??[]).filter(c=>c.actor).map(c=>({id:c.id,name:c.actor.name,pools:stateOf(c).pools.map(p=>({...p,combatantId:c.id})),blocked:restriction(c.actor),reactions:actorReactions(c.actor).map(r=>({id:r.item.id,name:r.name,combatantId:c.id}))}));
     const packScan=game.settings.get(ID,'packScan');

@@ -3,6 +3,7 @@ import {resolveDisorientingOpening} from './disorienting-opening.js';
 import {ID,chatPill,slug,traits,items,escape,allied,enemies,eligiblePools,frequencyAvailable,incapacitated,restriction} from './core.js';
 import {referenceDetectors} from './reference-detectors.js';
 import {subjectIsTarget} from './trigger-text.js';
+import {handledElsewhere} from './integrations.js';
 import {beginDetectors,endDetectors,getEnemyDistance,canReachEnemy} from './detector-context.js';
 import {actorReactions,profile,triggerMatches,triggerFamily,triggerText,referenceCatalog,strip,validateHomebrew,triggerRejection} from './catalog.js';
 import {available,stateOf,turnKey,recipients,enabled,activeGM,serialize,consume,reactionOf,promptsMuted,cannotReact} from './state-service.js';
@@ -103,6 +104,9 @@ export async function processEvent(event){
     const reason=triggerRejection(candidate,event,c.actor);
     if(reason){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason});return;}
     if(!enabledRule(slug(item)))return;
+    // Another active module (pf2e-thaum-vuln) already offers this reaction's own button: do not duplicate it.
+    const elsewhere=handledElsewhere(slug(item));
+    if(elsewhere){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:elsewhere});return;}
     if(prompted.has(`${turnKey(c.parent??game.combat)}:${c.id}:${slug(item)}`)||priorPrompts.get(c.id)?.has(slug(item))){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Duplicate prompt suppressed'});return;}
     if(slug(item)==='recall-spell'&&!enemies(c.actor,event.actor))return;
     if(items(event.target??event.actor).some(i=>i.flags?.[ID]?.temporaryImmunity?.source===item.uuid&&i.flags[ID].temporaryImmunity.until>game.time.worldTime))return;
