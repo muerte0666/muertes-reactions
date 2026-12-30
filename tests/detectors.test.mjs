@@ -25,3 +25,12 @@ test('reactions of characters that worked before', async () => {
   await damage(s.ally, s.foe, s.friends); assert.deepEqual(offered(s.me), ['opportune-backstab']);
   noErrors();
 });
+
+test('old homebrew reactions are found and wait for review, they are not switched on by themselves', async () => {
+  await table();
+  const {migrateReferenceSettings} = await import('../scripts/settings.js');
+  const storage = game.settings.storage, old = [{uuid: 'Item.x', triggers: [{name: 'ActorTakeDamage'}]}]; settings.migration = 0;
+  game.settings.storage = {get: () => [{key: 'pf2e-reaction.homebrewReactions', value: old}]};
+  try { await migrateReferenceSettings(); } finally { game.settings.storage = storage; }
+  assert.deepEqual(settings.packScan.legacyHomebrew, old); assert.equal(settings.homebrew, undefined);
+});

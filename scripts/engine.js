@@ -147,7 +147,7 @@ export async function processEvent(event){
     if(game.settings.get(ID,'useHomebrew'))for(const rule of validateHomebrew(game.settings.get(ID,'homebrew'))){
       const item=items(c.actor).find(i=>slug(i)===rule.itemSlug||i.sourceId===rule.uuid);if(!item)continue;
       const p={id:rule.id,trigger:rule.trigger};
-      if(triggerMatches(p,event,c.actor)&&requirementsPass([...(rule.requirements??[]),...(rule.ownerRequirements??[]).map(r=>({...r,subject:'owner'}))],event,c.actor)&&(!rule.range||getEnemyDistance(c.token,event.token)<=rule.range))collect({combatant:c,item});
+      if(triggerMatches(p,event,c.actor)&&requirementsPass([...(rule.requirements??[]),...(rule.ownerRequirements??[]).map(r=>({...r,subject:'owner'}))],event,c.actor)&&(!rule.range||getEnemyDistance(c.token,event.token)<=rule.range)&&(!rule.adjacent||getEnemyDistance(c.token,event.token)<=5)&&(!rule.reach||canReachEnemy(event.token,c.token,c.actor)))collect({combatant:c,item});
     }
   }
   for(const group of groups.values()){

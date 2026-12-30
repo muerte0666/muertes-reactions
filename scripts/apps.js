@@ -2,6 +2,7 @@ import {ID,VERSION,escape,slug,integer,validatePools,restriction,items,clone} fr
 import {officialCatalog,aonCatalog,referenceCatalog,triggerFamily,actorReactions,scanPacks,validateHomebrew} from './catalog.js';
 import {stateOf,correctPool,serialize,saveState,turnKey,settings,activeGM} from './state-service.js';
 import {diagnostics,postPrompt,exportDiagnostics} from './engine.js';
+import {convertLegacyHomebrew} from './legacy.js';
 const {ApplicationV2,HandlebarsApplicationMixin,DialogV2}=foundry.applications.api;
 const base={classes:['mrx-app'],window:{resizable:true},position:{width:960,height:740}};
 export const catalogRows=()=>{
@@ -28,7 +29,7 @@ export class ReactionManager extends HandlebarsApplicationMixin(ApplicationV2){
     const rows=catalogRows().filter(r=>`${r.name} ${r.traits??[]} ${r.trigger}`.toLowerCase().includes(this.search.toLowerCase())).map(r=>({...r,enabled:!disabled.includes(r.id),coverage:r.reference?'Reference detector + trigger checks':triggerFamily(r.trigger,r.id)==='review'?'Manual trigger review':'Trigger reminder — confirm requirements'}));
     const combatants=Array.from(game.combat?.combatants??[]).filter(c=>c.actor).map(c=>({id:c.id,name:c.actor.name,pools:stateOf(c).pools.map(p=>({...p,combatantId:c.id})),blocked:restriction(c.actor),reactions:actorReactions(c.actor).map(r=>({id:r.item.id,name:r.name,combatantId:c.id}))}));
     const packScan=game.settings.get(ID,'packScan');
-    return {view:this.view,combatView:this.view==='combat',libraryView:this.view==='library',rulesView:this.view==='rules',scanView:this.view==='scan',search:this.search,rows,combatants,catalogCount:catalogRows().length,diagnostics:diagnostics.slice(-10),packCount:packScan.found?.length??0,packErrors:packScan.errors??[],legacyHomebrew:packScan.legacyHomebrew?.length??0,unmatched:(packScan.found??[]).filter(r=>!catalogRows().some(c=>c.id===r.slug)).map(r=>({...r,coverage:'Installed reaction — inspect trigger'}))};
+    return {view:this.view,combatView:this.view==='combat',libraryView:this.view==='library',rulesView:this.view==='rules',scanView:this.view==='scan',search:this.search,rows,combatants,catalogCount:catalogRows().length,diagnostics:diagnostics.slice(-10),packCount:packScan.found?.length??0,packErrors:packScan.errors??[],legacyHomebrew:packScan.legacyHomebrew?.length??0,legacyReview:packScan.legacyReview??[],unmatched:(packScan.found??[]).filter(r=>!catalogRows().some(c=>c.id===r.slug)).map(r=>({...r,coverage:'Installed reaction — inspect trigger'}))};
   }
   _onRender(context,options){
     super._onRender?.(context,options);const root=this.element;
@@ -72,13 +73,10 @@ async function importRules(){
 }
 async function migrateHomebrew(){
   const scan=game.settings.get(ID,'packScan');
-  const old=scan.legacyHomebrew??[];
-  const labels={FailSavingThrow:'You fail a saving throw.',CriticalFailSavingThrow:'You critically fail a saving throw.',EnemyUseManipulateAction:'An enemy uses a manipulate action.',EnemyUseMoveAction:'An enemy moves.',EnemyUseRangedAttack:'An enemy makes a ranged attack.',EnemyCastSpell:'An enemy casts a spell.',EnemyHitsActor:'An enemy hits you with an attack.',EnemyCriticalFailHitsActor:'An enemy critically fails an attack against you.',EnemyCriticalHitsActor:'An enemy critically hits you.',EnemyFailHitsActor:'An enemy misses you.',ActorFailsHit:'You fail an attack roll.',ActorFailsSkillCheck:'You fail a skill check.',YouHPZero:'You are reduced to 0 Hit Points.',AllyHPZero:'An ally is reduced to 0 Hit Points.',EnemyHPZero:'An enemy is reduced to 0 Hit Points.',AllyTakeDamage:'An ally takes damage.',ActorTakeDamage:'You take damage.'};
-  const migrated=[];let review=0;
-  for(const r of old){const item=await fromUuid(r.uuid);if(!item){review++;continue;}for(const trigger of r.triggers??[]){const text=labels[trigger.name];if(!text){review++;continue;}migrated.push({id:`custom-import-${migrated.length}`,itemSlug:slug(item),trigger:text,range:Number(trigger.reachValue)||undefined,legacyRequirements:r.requirements,legacyOwnerRequirements:r.ownerRequirements,reviewRequired:Boolean(r.requirements?.length||r.ownerRequirements?.length||trigger.reach||trigger.adjacent)});}}
-  // Do not enable conversions whose requirements need review.
-  const ready=migrated.filter(r=>!r.reviewRequired);
+  const result=await convertLegacyHomebrew(scan.legacyHomebrew??[],async uuid=>{try{return await fromUuid(uuid);}catch{return null;}});
   const existing=game.settings.get(ID,'homebrew');
-  await game.settings.set(ID,'homebrew',validateHomebrew([...existing,...ready.filter(r=>!existing.some(e=>e.id===r.id))]));
-  await game.settings.set(ID,'packScan',{...scan,legacyConversions:migrated});ui.notifications.info(`Imported ${ready.length} simple legacy rules; ${review+migrated.length-ready.length} require review. Original definitions retained.`);
+  const fresh=result.rules.filter(r=>!existing.some(e=>e.id===r.id));
+  await game.settings.set(ID,'homebrew',validateHomebrew([...existing,...fresh]));
+  await game.settings.set(ID,'packScan',{...scan,legacyReview:result.review,legacyConversions:result.rules});
+  ui.notifications.info(`Imported ${fresh.length} legacy rule(s); ${result.review.length} need review. Original definitions retained.`);
 }

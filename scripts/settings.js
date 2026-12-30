@@ -1,5 +1,6 @@
 import {ID,VERSION,validatePools} from './core.js';
-import {validateHomebrew} from './catalog.js';
+import {validateHomebrew,referenceCatalog} from './catalog.js';
+import {SETTING_MAP,readLegacySetting} from './legacy.js';
 export function registerSettings(Home,Manager){
   const definitions={
     debugLogging:{name:'Enable reaction diagnostic logging',hint:'Records event context, candidate checks, rejection reasons, detector errors and prompt recipients. Export with !mr debug export. Session only; bounded to 2,000 entries.',type:Boolean,default:false},
@@ -31,12 +32,27 @@ export function registerSettings(Home,Manager){
 }
 export async function migrateReferenceSettings(){
   if(!game.user.isGM||game.users.activeGM?.id!==game.user.id||game.settings.get(ID,'migration'))return;
+  // World settings live in the Setting collection keyed by document id, so look them up by their key.
   const store=game.settings.storage.get('world');
-  const read=key=>{let value=store.get(`pf2e-reaction.${key}`)?.value;try{return typeof value==='string'?JSON.parse(value):value;}catch{return undefined;}};
-  const mapping={'show-to-players':'showToPlayers','on_notification':'targetNotifications','allReactionEffect':'showIndicators','postMessage':'postAbilityCard','timeoutDelete':'promptTimeout','customReactionIcon':'reactionIcon','recall-knowledge':'recallKnowledge','recall-knowledge-hide-def':'recallHideDefault','recall-knowledge-easyLore':'recallEasyLore','recall-knowledge-veryEasyLore':'recallVeryEasyLore','useHomebrew':'useHomebrew'};
-  for(const [old,key] of Object.entries(mapping)){const value=read(old);if(value!==undefined)await game.settings.set(ID,key,value);}
-  // The old homebrew format is retained for review rather than silently changing its meaning.
-  const homebrew=read('homebrewReactions');
-  if(Array.isArray(homebrew)&&homebrew.length)await game.settings.set(ID,'packScan',{found:[],errors:[],legacyHomebrew:homebrew});
+  const read=key=>readLegacySetting(store,key);
+  const errors=[],applied=[];
+  const put=async(key,value)=>{try{await game.settings.set(ID,key,value);applied.push(key);}catch(error){errors.push(`${key}: ${error.message}`);}};
+  for(const [old,key,convert] of SETTING_MAP){
+    const raw=read(old);
+    if(raw===undefined)continue;
+    const value=convert(raw);
+    if(value!==undefined)await put(key,value);
+  }
+  // Old "add effect when out of reactions" and "add effect at turn start" both map to the single indicator effect.
+  const effects=[read('allReactionEffect'),read('addReactionEffect')].filter(v=>v!==undefined);
+  if(effects.length)await put('showIndicators',effects.some(v=>v===true||v==='true'));
+  // Old storage lists the ENABLED built-in reactions; the new setting lists the disabled ones.
+  const enabledBuiltin=read('builtinReactionsEnabled');
+  if(Array.isArray(enabledBuiltin)&&enabledBuiltin.length)await put('disabledReactions',referenceCatalog.map(r=>r.id).filter(id=>!enabledBuiltin.includes(id)));
+  // The old homebrew rules are kept for review rather than silently changing their meaning. The Manager converts them.
+  const homebrew=read('homebrewReactions'),kept=Array.isArray(homebrew)?homebrew.length:0;
+  if(kept||errors.length)await game.settings.set(ID,'packScan',{...game.settings.get(ID,'packScan'),...(kept&&{legacyHomebrew:homebrew}),migrationErrors:errors});
   await game.settings.set(ID,'migration',1);
+  if(applied.length||kept)ui.notifications.info(`Muerte's Reactions: imported ${applied.length} setting(s) from PF2e Reaction Checker${kept?`; ${kept} homebrew rule(s) wait for review in the Reaction Manager`:''}.`);
+  if(errors.length)ui.notifications.warn(`Muerte's Reactions: ${errors.length} legacy setting(s) could not be imported. See the Reaction Manager, Scan & legacy.`);
 }
