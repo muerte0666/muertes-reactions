@@ -11,6 +11,9 @@ export function allied(a,b){return Boolean(a&&b&&(a===b||a.uuid&&a.uuid===b.uuid
 export function enemies(a,b){return Boolean(a&&b&&a.uuid!==b.uuid&&a.alliance&&b.alliance&&a.alliance!==b.alliance);}
 const strike=['reactive-strike','attack-of-opportunity'];
 const champion=['retributive-strike','glimpse-of-redemption','liberating-step','flash-of-grandeur','iron-command','selfish-shield','destructive-vengeance','desecrating-aura','shields-of-the-spirit'];
+// Reactions that are taken when a creature is reduced to 0 HP, so they stay available to a downed or defeated creature.
+export const DEATH_REACTIONS=['orc-ferocity','ferocity','cheat-death','entitys-resurgence','final-spite','ruby-resurrection'];
+export const deathReaction=(actor,reaction)=>DEATH_REACTIONS.includes(reaction?.slug)&&Number(actor?.system?.attributes?.hp?.value)===0;
 export const BUILTIN_POOLS=[
   {id:'combat-reflexes',feature:['combat-reflexes','tactical-reflexes'],label:'Tactical / Combat Reflexes',count:1,slugs:strike},
   {id:'quick-shield-block',feature:['quick-shield-block'],label:'Quick Shield Block',count:1,slugs:['shield-block','shield-of-reckoning']},
@@ -85,7 +88,8 @@ export function incapacitated(actor,token){
 }
 export function restriction(actor,reaction={}){
   const active=items(actor).filter(i=>i.isActive!==false&&(i.type==='condition'||i.type==='effect'));
-  if(incapacitated(actor))return 'Dead or unconscious';
+  // Reactions triggered by dropping to 0 HP (Ferocity, ...) are the only ones a downed creature can still use.
+  if(incapacitated(actor)&&!deathReaction(actor,reaction))return 'Dead or unconscious';
   const blocked=active.find(i=>['stunned','paralyzed','petrified','confused'].includes(slug(i)));
   if(blocked)return blocked.name??slug(blocked);
   const config=actor.flags?.[ID]?.config;

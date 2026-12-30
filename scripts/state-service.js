@@ -1,5 +1,5 @@
 import {grantBelchSmoke} from './eat-fire.js';
-import {ID,chatPill,initialState,refreshTurn,refreshEnemyTurn,poolDefinitions,eligiblePools,spend,reactionData,restriction,clone,items,slug,escape,frequencyAvailable,frequencyWindow,reconcileState,incapacitated} from './core.js';
+import {ID,chatPill,initialState,refreshTurn,refreshEnemyTurn,poolDefinitions,eligiblePools,spend,reactionData,restriction,clone,items,slug,escape,frequencyAvailable,frequencyWindow,reconcileState,incapacitated,deathReaction} from './core.js';
 import {profile,isReaction,strip} from './catalog.js';
 import {SHARE_LIFE,createShareLifeLink,shareLifeInRange,shareLifeLink} from './share-life.js';
 export const activeGM=()=>game.user?.id===game.users.activeGM?.id;
@@ -18,15 +18,16 @@ export function promptsMuted(c,item){
   const mute=c.flags?.[ID]?.promptMutes?.[item.id];
   return mute?.epoch===epoch(combat)&&combat.round<mute.untilRound;
 }
-export function cannotReact(c){
+export function cannotReact(c,item){
   const token=c?.token,doc=token?.document??token,object=doc?.object??token;
-  return Boolean(c?.hidden||c?.defeated||c?.isDefeated||doc?.hidden||
-    object?.isVisible===false||object?.visible===false||
+  if(c?.hidden||doc?.hidden||object?.isVisible===false||object?.visible===false)return true;
+  if(item&&deathReaction(c?.actor,{slug:slug(item)}))return false;
+  return Boolean(c?.defeated||c?.isDefeated||
     doc?.isDead||object?.isDead||doc?.isDefeated||object?.isDefeated||
     incapacitated(c?.actor,doc)||incapacitated(c?.actor,object));
 }
 export function available(c,item){
-  if(!c?.actor||!item||cannotReact(c))return false;
+  if(!c?.actor||!item||cannotReact(c,item))return false;
   if(slug(item)===SHARE_LIFE&&!shareLifeLink(c.actor))return false;
   return frequencyAvailable(item,game.time.worldTime,c.actor.flags?.[ID]?.uses??{})&&eligiblePools(stateOf(c),c.actor,reactionOf(item)).length>0&&(!profile(item).mythicCost||Number(c.actor.system?.resources?.mythicPoints?.value)>0);
 }
@@ -97,7 +98,7 @@ function effectDuration(seconds){
 }
 export async function consume(c,item,options={}){
   if(!activeGM())throw Error('The active GM must resolve reaction use.');
-  if(cannotReact(c))throw Error('Dead or unconscious creatures cannot react; hidden, non-visible, or defeated tokens cannot react either.');
+  if(cannotReact(c,item))throw Error('Dead or unconscious creatures cannot react; hidden, non-visible, or defeated tokens cannot react either.');
   if(slug(item)===SHARE_LIFE){
     const link=shareLifeLink(c.actor,undefined,options.shareLifeId);
     if(!link)throw Error('This Share Life link has expired or ended.');
@@ -251,7 +252,7 @@ export async function resolveRequest(message){
       await message.delete();
       return;
     }
-    if(cannotReact(c))throw Error('Dead or unconscious creatures cannot react; hidden, non-visible, or defeated tokens cannot react either.');
+    if(cannotReact(c,item))throw Error('Dead or unconscious creatures cannot react; hidden, non-visible, or defeated tokens cannot react either.');
     let dodge;
     if(slug(item)==='nimble-dodge'){
       if(items(c.actor).some(i=>slug(i)==='encumbered'))throw Error('Nimble Dodge requires you to be unencumbered.');
