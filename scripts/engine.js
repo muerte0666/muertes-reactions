@@ -201,7 +201,7 @@ export async function targeted(user,token,isTargeted){
   const id=`target:${user.id}:${token.id}:${turnKey(game.combat)}:${Date.now()}`;
   const fresh=entries.filter(e=>!prompted.has(`${turnKey(c.parent??game.combat)}:${c.id}:${slug(e.item)}`));
   if(fresh.some(e=>slug(e.item)==='nimble-dodge')){
-    const confirmed=await foundry.applications.api.DialogV2.confirm({window:{title:'Nimble Dodge � attack declaration'},content:`<p>Is ${escape(c.actor.name)} being targeted by an attack? Wait for the player's reaction decision before rolling.</p>`});
+    const confirmed=await foundry.applications.api.DialogV2.confirm({window:{title:'Nimble Dodge — attack declaration'},content:`<p>Is ${escape(c.actor.name)} being targeted by an attack? Wait for the player's reaction decision before rolling.</p>`});
     if(!confirmed)return;
     if(items(c.actor).some(i=>slug(i)==='encumbered'))return;
   }

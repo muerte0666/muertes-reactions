@@ -13,7 +13,7 @@ export async function grantBelchSmoke(c,item){
   const expiry={combatId:c.parent.id,round:c.parent.round+((c.parent.turns??[c]).findIndex(t=>t.id===c.id)<=c.parent.turn?1:0),combatantId:c.id,at:game.time.worldTime+12};
   const flags={[ID]:{eatFire:expiry,source:item.uuid}};
   await c.actor.createEmbeddedDocuments('Item',[
-    {name:'Eat Fire — Holding Smoke',type:'effect',img:item.img,flags,system:{slug:'effect-mrx-eat-fire',duration:{value:1,unit:'rounds',expiry:'turn-end'},start:{value:game.time.worldTime,initiative:c.initiative??null},rules:[],description:{value:'<p>You can use Belch Smoke until the end of your next turn. End this effect if you inhale, exhale (including speaking), or fall unconscious.</p>'}}},
+    {name:'Eat Fire â€” Holding Smoke',type:'effect',img:item.img,flags,system:{slug:'effect-mrx-eat-fire',duration:{value:1,unit:'rounds',expiry:'turn-end'},start:{value:game.time.worldTime,initiative:c.initiative??null},rules:[],description:{value:'<p>You can use Belch Smoke until the end of your next turn. End this effect if you inhale, exhale (including speaking), or fall unconscious.</p>'}}},
     {name:'Belch Smoke',type:'action',img:item.img,flags,system:{slug:'belch-smoke',actionType:{value:'action'},actions:{value:1},category:'interaction',traits:{value:['fire']},description:{value:'<p>Exhale the stored smoke and end Eat Fire. Create a @Template[burst|distance:5] within 20 feet. Creatures in the smoke are concealed, and all other creatures are concealed to them. The cloud lasts 1 minute or until dispersed by strong wind.</p>'}}}
   ]);
 }
