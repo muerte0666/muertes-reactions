@@ -53,4 +53,14 @@ test('the marker goes when the fight is deleted', async () => {
   noErrors();
 });
 
+test('movement prompts come back when the window loses the focus while the skip key is held', async () => {
+  await table();
+  game.mrx.skipMovement = true;
+  for (const f of listeners.window.blur ?? []) f();
+  assert.equal(game.mrx.skipMovement, false);
+  game.mrx.skipMovement = true; document.hidden = true;
+  try { for (const f of listeners.document.visibilitychange ?? []) f(); } finally { document.hidden = false; }
+  assert.equal(game.mrx.skipMovement, false);
+});
+
 const ending = () => reaction('last-word', 'Your turn ends.');

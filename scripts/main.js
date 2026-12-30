@@ -13,6 +13,10 @@ import {tokenMovementEvent} from './movement.js';
 const safe=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(error=>{console.error("Muerte's Reactions",error);ui.notifications.error(error.message);});
 let previousTurn=null;
 Hooks.once('init',()=>{
+  // keyup is never delivered when the window loses focus while V is held, which left movement prompts suppressed.
+  const releaseSkip=()=>{if(game.mrx)game.mrx.skipMovement=false;};
+  window.addEventListener('blur',releaseSkip);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseSkip();});
   game.mrx={enabled:game.system.id==='pf2e'&&!findConflicts(game.modules).length,skipMovement:false,spend:()=>manualReaction('spend'),restore:()=>manualReaction('restore'),debug:{export:exportDiagnostics,clear:()=>diagnostics.splice(0),entries:diagnostics},home:()=>new ReactionHome().render({force:true}),manager:()=>new ReactionManager().render({force:true}),state:stateOf,reactions:actorReactions,request:requestUse,grantTemporary,notify:event=>queueEvent(event),indicators:()=>serialize(()=>refreshIndicators())};
   game.mrx.shareLife=requestShareLife;
   registerSettings(ReactionHome,ReactionManager);
