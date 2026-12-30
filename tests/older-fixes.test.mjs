@@ -10,6 +10,29 @@ const strike = () => reaction('reactive-strike', 'A creature within your reach u
 /** What a reload does: the module starts again with what is saved. */
 const reload = async () => { Hooks.callAll('ready'); await settle(); };
 
+test('the damage type of a spell is found', async () => {
+  for (const [type, expected] of [['fire', []], ['sonic', ['resounding-finale']]]) {
+    await table();
+    const hero = creature({name: 'Hero', pc: true, owner: player, items: [reaction('resounding-finale', '', {type: 'feat'})]}), foe = creature({name: 'Orc', x: 1});
+    await start(fight(hero, foe));
+    await damage(foe, hero, spellItem(foe, {name: 'Blast', slug: 'blast', system: {damage: {a: {type, formula: '2d6'}}}}), [type]);
+    assert.deepEqual(offered(hero), expected, `a spell with ${type} damage`);
+    noErrors();
+  }
+});
+
+test("Guardian's Deflection is offered when 2 more AC would turn the hit into a miss", async () => {
+  for (const [total, expected] of [[21, ['guardians-deflection-fighter']], [25, []]]) {
+    await table();
+    const ally = creature({name: 'Ally', pc: true}), hero = creature({name: 'Hero', pc: true, owner: player, y: 1, items: [reaction('guardians-deflection-fighter', '', {type: 'feat'})]}), foe = creature({name: 'Orc', x: 1});
+    await start(fight(ally, hero, foe));
+    const message = {actor: foe.actor, token: foe, item: strikeItem(foe), target: ally, context: {type: 'attack-roll', outcome: 'success', dc: {value: 20}}, rolls: [{_total: total, total, degreeOfSuccess: 2, dice: [{total: 10}]}]};
+    await chat(message);
+    assert.deepEqual(offered(hero), expected, `an attack of ${total} against AC 20`);
+    noErrors();
+  }
+});
+
 const marked = token => token.actor.items.filter(i => i.flags?.[ID]?.indicator).length;
 
 test('the marker goes when the fight is deleted', async () => {

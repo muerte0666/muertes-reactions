@@ -24,6 +24,22 @@ export const hasOption=(m,s)=>(m?.flags?.pf2e?.context?.options??[]).includes(s)
 export const isActorCharacter=a=>a?.alliance==='party';
 export const isTargetCharacter=m=>isActorCharacter(m?.target?.actor);
 export const isNPC=a=>a?.type==='npc';
+// Damage types of a damage message: the rolled instances first, then the item's data (spells keep theirs in system.damage[id].type).
+export function damageTypesOf(message){
+  const out=new Set(),add=t=>{if(typeof t==='string'&&t)out.add(t);};
+  for(const roll of message?.rolls??[])for(const i of roll?.instances??[])add(i?.type);
+  for(const o of message?.flags?.pf2e?.context?.options??[]){const m=/^item:damage:type:([a-z-]+)$/.exec(o);if(m)add(m[1]);}
+  const system=message?.item?.system??{};
+  if(system.damageRolls)for(const d of Object.values(system.damageRolls))add(d?.damageType);
+  else if(system.damage&&typeof system.damage==='object'){add(system.damage.damageType);for(const d of Object.values(system.damage))if(d&&typeof d==='object')add(d.damageType??d.type);}
+  return [...out];
+}
+// PF2e degree of success (0 critical failure .. 3 critical success) from a DC, a roll total and the natural d20.
+export function calculateDegreeOfSuccess(dc,total,natural){
+  let degree=total-dc>=10?3:dc-total>=10?0:total>=dc?2:1;
+  if(natural===20)degree++;else if(natural===1)degree--;
+  return Math.min(3,Math.max(0,degree));
+}
 export const _uuid=i=>i?.uuid;
 export function getEnemyDistance(a,b){
   if(!a||!b)return Infinity;

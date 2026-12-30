@@ -1,6 +1,6 @@
 // Trigger detectors adapted from PF2e Reaction Checker 1.4.3 by Reyzor.
 // Apache-2.0; modified for Muerte's Reactions. See THIRD-PARTY-NOTICES.md.
-import {hasEffect,heldItems,messageType,failureMessageOutcome,criticalFailureMessageOutcome,successMessageOutcome,criticalSuccessMessageOutcome,anyFailureMessageOutcome,anySuccessMessageOutcome,hasOption,actorActionBySource,actorSpellBySource,actorFeatBySource,canReachEnemy,adjacentEnemy,getEnemyDistance,nonReach,actorHeldWeapon,hasReachWeapon,isTargetCharacter,isActorCharacter,isNPC,_uuid,hasReaction,characterWithReaction,npcWithReaction,hasCondition,hasEffectBySource,hasEffectStart,actorAction,actorSpell,actorFeat,actorFeats,postTargetInChatTemplate,postInChatTemplate,hasLoadedFirearmOrCrossbow,spellWithTrait,messageWithTrait,messageWithAnyTrait,hasExploitVulnerabilityEffect} from "./detector-context.js";
+import {damageTypesOf,calculateDegreeOfSuccess,hasEffect,heldItems,messageType,failureMessageOutcome,criticalFailureMessageOutcome,successMessageOutcome,criticalSuccessMessageOutcome,anyFailureMessageOutcome,anySuccessMessageOutcome,hasOption,actorActionBySource,actorSpellBySource,actorFeatBySource,canReachEnemy,adjacentEnemy,getEnemyDistance,nonReach,actorHeldWeapon,hasReachWeapon,isTargetCharacter,isActorCharacter,isNPC,_uuid,hasReaction,characterWithReaction,npcWithReaction,hasCondition,hasEffectBySource,hasEffectStart,actorAction,actorSpell,actorFeat,actorFeats,postTargetInChatTemplate,postInChatTemplate,hasLoadedFirearmOrCrossbow,spellWithTrait,messageWithTrait,messageWithAnyTrait,hasExploitVulnerabilityEffect} from "./detector-context.js";
 async function youreNext(message) {
  if(!message.flags?.pf2e?.appliedDamage||message.flags.pf2e.appliedDamage.isHealing||message.actor?.system?.attributes?.hp?.value!==0)return;
  const origin=message.flags?.pf2e?.origin;
@@ -515,10 +515,10 @@ async function cleave(message) {
             if (cleave && message?.item?.isMelee) {
                 if (message.target?.actor.system.attributes.hp.value <= Number(message.rolls?.[0]?.total??0)) {
 
-                    const adjEnemies = game.combat?.turns?.filter(a => !isActorCharacter(a.actor))
+                    const adjEnemies = game.combat?.turns?.filter(a => a.actor && !isActorCharacter(a.actor))
                         .filter(a => a.actorId !== message?.target?.actor._id)
                         .filter(a => adjacentEnemy(message.target?.token, a.token))
-                        .filter(a => a.actor.system.attributes.hp.value > 0);
+                        .filter(a => a.actor?.system?.attributes?.hp?.value > 0);
 
                     if (adjEnemies.length > 0) {
                         postInChatTemplate(_uuid(cleave), message.actor.combatant);
@@ -532,7 +532,7 @@ async function cleave(message) {
 async function shieldBlock(message) {
     if (messageType(message, 'damage-roll')) {
         if (hasReaction(message?.target?.token?.combatant, "shield-block")) {
-            const dTypes = Object.values(message?.item?.system?.damageRolls ?? {a: message?.item?.system?.damage}).map(a => a?.damageType);
+            const dTypes = damageTypesOf(message);
             if (dTypes.filter(a => a === "bludgeoning" || a === "piercing" || a === "slashing").length > 0) {
                 const sblock = actorFeat(message?.target?.actor, "shield-block");
                 if (sblock && hasEffect(message.target?.actor, "effect-raise-a-shield")) {
@@ -579,7 +579,7 @@ async function unexpectedShift(message) {
 async function resoundingFinale(message) {
     if (messageType(message, 'damage-roll')) {
         if (hasReaction(message?.target?.token?.combatant)) {
-            const dTypes = Object.values(message?.item?.system?.damageRolls ?? {a: message?.item?.system?.damage}).map(a => a.damageType);
+            const dTypes = damageTypesOf(message);
             if (dTypes.filter(a => a === "sonic").length > 0) {
                 const resounding = actorFeat(message?.target?.actor, "resounding-finale");
                 if (resounding) {
@@ -593,7 +593,7 @@ async function resoundingFinale(message) {
 async function reverberate(message) {
     if (messageType(message, 'damage-roll')) {
         if (hasReaction(message?.target?.token?.combatant)) {
-            const dTypes = Object.values(message?.item?.system?.damageRolls ?? {a: message?.item?.system?.damage}).map(a => a.damageType);
+            const dTypes = damageTypesOf(message);
             if (dTypes.filter(a => a === "sonic").length > 0) {
                 const reverberate = actorFeat(message?.target?.actor, "reverberate");
                 if (reverberate && message.item.type === "spell") {
@@ -783,7 +783,7 @@ async function squawk(message) {
 async function sacrificeArmor(message) {
     if (messageType(message, 'damage-roll')) {
         if (hasReaction(message?.target?.token?.combatant)) {
-            const dTypes = Object.values(message?.item?.system?.damageRolls ?? {a: message?.item?.system?.damage}).map(a => a.damageType);
+            const dTypes = damageTypesOf(message);
 
             if (dTypes.filter(a => a === "bludgeoning" || a === "piercing" || a === "slashing").length > 0) {
                 const sarmor = actorFeat(message?.target?.actor, "sacrifice-armor");
@@ -798,7 +798,7 @@ async function sacrificeArmor(message) {
 async function reactiveTransformation(message) {
     if (messageType(message, 'damage-roll')) {
         if (hasReaction(message?.target?.token?.combatant)) {
-            const dTypes = Object.values(message?.item?.system?.damageRolls ?? {a: message?.item?.system?.damage}).map(a => a.damageType);
+            const dTypes = damageTypesOf(message);
 
             if (dTypes.filter(a => ["acid", "cold", "electricity", "fire", 'poison'].includes(a)).length > 0) {
                 const reactivet = actorFeat(message?.target?.actor, "reactive-transformation");
@@ -966,7 +966,7 @@ async function airyStep(message) {
         if (hasReaction(message?.target?.token?.combatant)) {
             const airy_step = actorFeat(message?.target?.actor, "airy-step") ?? actorAction(message?.target?.actor, "airy-step");
             if (airy_step) {
-                postInChatTemplate(_uuid(nimble_dodge), message.target?.token.combatant);
+                postInChatTemplate(_uuid(airy_step), message.target?.token.combatant);
             }
         }
     }
@@ -1261,7 +1261,7 @@ async function guardiansDeflectionFighter(message) {
     if (messageType(message, 'attack-roll') && anySuccessMessageOutcome(message)) {
         if (isTargetCharacter(message)) {
             const rr = message.rolls.at(0);
-            const newR = calculateDegreeOfSuccess(message?.flags?.pf2e?.context?.dc?.value, rr._total - 2, rr.dice.at(0).total);
+            const newR = calculateDegreeOfSuccess(message?.flags?.pf2e?.context?.dc?.value, rr._total - 2, rr.dice?.at(0)?.total);
 
             if (rr.degreeOfSuccess !== newR) {
                 characterWithReaction()
@@ -1282,7 +1282,7 @@ async function guardiansDeflectionSwashbuckler(message) {
     if (messageType(message, 'attack-roll') && anySuccessMessageOutcome(message)) {
         if (isTargetCharacter(message)) {
             const rr = message.rolls.at(0);
-            const newR = calculateDegreeOfSuccess(message?.flags?.pf2e?.context?.dc?.value, rr._total - 2, rr.dice.at(0).total);
+            const newR = calculateDegreeOfSuccess(message?.flags?.pf2e?.context?.dc?.value, rr._total - 2, rr.dice?.at(0)?.total);
 
             if (rr.degreeOfSuccess !== newR) {
                 characterWithReaction()
@@ -1306,7 +1306,7 @@ async function shieldWardenFighter(message) {
     if (!isTargetCharacter(message)) {
         return
     }
-    const dTypes = Object.values(message?.item?.system?.damageRolls ?? {a: message?.item?.system?.damage}).map(a => a?.damageType);
+    const dTypes = damageTypesOf(message);
     if (dTypes.filter(a => a === "bludgeoning" || a === "piercing" || a === "slashing").length === 0) {
         return;
     }
@@ -1330,7 +1330,7 @@ async function shieldWardenChampion(message) {
     if (!isTargetCharacter(message)) {
         return
     }
-    const dTypes = Object.values(message?.item?.system?.damageRolls ?? {a: message?.item?.system?.damage}).map(a => a?.damageType);
+    const dTypes = damageTypesOf(message);
     if (dTypes.filter(a => a === "bludgeoning" || a === "piercing" || a === "slashing").length === 0) {
         return;
     }
@@ -1374,12 +1374,12 @@ function noEscape(message) {
 function verdistantDefense(message) {
     if (!isActorCharacter(message.actor) && messageWithTrait(message, "move")) {
         characterWithReaction()
-            .filter(a => a.actor.auras.size > 0)
+            .filter(a => a.actor?.auras?.size > 0)
             .forEach(cc => {
                 const everdistant_defense = actorFeat(cc.actor, "everdistant-defense");
                 if (everdistant_defense) {
                     const radius = Math.max(...Array.from(cc.actor.auras.values()).map(a => a.radius));
-                    if (getEnemyDistance(tokenDoc, cc.token) <= radius) {
+                    if (getEnemyDistance(message.token, cc.token) <= radius) {
                         postInChatTemplate(_uuid(everdistant_defense), cc);
                     }
                 }
