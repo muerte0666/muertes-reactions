@@ -77,6 +77,9 @@ export function hasReaction(combatant,actionName){return Boolean(combatant&&cont
 export const characterWithReaction=name=>(game.combat?.turns??[]).filter(c=>isActorCharacter(c.actor)&&hasReaction(c,name));
 // Opposition only: neutral creatures and hazards (alliance null) are not the party's enemies, matching the generic matcher's enemies().
 export const isOpposition=a=>a?.alliance==='opposition';
+const withReaction=(relation,a,name)=>(game.combat?.turns??[]).filter(c=>c.actor&&c.actor.uuid!==a?.uuid&&relation(c.actor,a)&&hasReaction(c,name));
+export const alliesWithReaction=(a,name)=>withReaction(allied,a,name);
+export const foesWithReaction=(a,name)=>withReaction(enemies,a,name);
 export const npcWithReaction=name=>(game.combat?.turns??[]).filter(c=>isOpposition(c.actor)&&hasReaction(c,name));
 export function postInChatTemplate(uuid,combatant,actionName,skipDeath=false,needTarget=false,free=false){
   if(!context||!uuid||!combatant)return;

@@ -64,6 +64,21 @@ test('Shield Warden protects an ally, not its owner', async () => {
   await damage(s.foe, s.ally, s.claw); assert.deepEqual(offered(s.me), ['shield-warden-fighter']);
 });
 
+test('monsters are offered the reactions that only looked at the party', async () => {
+  for (const [slug, trigger, event] of [
+    ['stand-still', 'A creature within Owner\'s reach uses a move action or leaves a square during a move action it\'s using', s => move(s.foe, 5, 0)],
+    ['no-escape', 'An enemy within reach of the owner attempts to move away', s => move(s.foe, 5, 0)],
+    ['opportune-backstab', 'A creature within Owner\'s melee reach is hit by a melee attack from one of his allies.', s => damage(s.ally, s.foe, s.friends)],
+    ['intercept-attack', 'An ally within 10 feet of you takes physical damage.', s => damage(s.foe, s.ally, s.claw)]
+  ]) {
+    let s = await scene(reaction(slug, trigger)); await event(s);
+    assert.deepEqual(offered(s.me), [slug]);
+    s = await scene(reaction(slug, trigger)); await damage(s.foe2, s.foe, s.claw); await move(s.ally, 0, 3);
+    assert.deepEqual(offered(s.me), [], `${slug}: foes among themselves, and an ally that moves`);
+  }
+  noErrors();
+});
+
 test('old homebrew reactions are found and wait for review, they are not switched on by themselves', async () => {
   await table();
   const {migrateReferenceSettings} = await import('../scripts/settings.js');

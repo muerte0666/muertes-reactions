@@ -1,6 +1,7 @@
 // Trigger detectors adapted from PF2e Reaction Checker 1.4.3 by Reyzor.
 // Apache-2.0; modified for Muerte's Reactions. See THIRD-PARTY-NOTICES.md.
-import {damageTypesOf,calculateDegreeOfSuccess,hasEffect,heldItems,messageType,failureMessageOutcome,criticalFailureMessageOutcome,successMessageOutcome,criticalSuccessMessageOutcome,anyFailureMessageOutcome,anySuccessMessageOutcome,hasOption,actorActionBySource,actorSpellBySource,actorFeatBySource,canReachEnemy,adjacentEnemy,getEnemyDistance,nonReach,actorHeldWeapon,hasReachWeapon,isTargetCharacter,isActorCharacter,isNPC,_uuid,hasReaction,characterWithReaction,npcWithReaction,hasCondition,hasEffectBySource,hasEffectStart,actorAction,actorSpell,actorFeat,actorFeats,postTargetInChatTemplate,postInChatTemplate,hasLoadedFirearmOrCrossbow,spellWithTrait,messageWithTrait,messageWithAnyTrait,hasExploitVulnerabilityEffect} from "./detector-context.js";
+import {damageTypesOf,calculateDegreeOfSuccess,hasEffect,heldItems,messageType,failureMessageOutcome,criticalFailureMessageOutcome,successMessageOutcome,criticalSuccessMessageOutcome,anyFailureMessageOutcome,anySuccessMessageOutcome,hasOption,actorActionBySource,actorSpellBySource,actorFeatBySource,canReachEnemy,adjacentEnemy,getEnemyDistance,nonReach,actorHeldWeapon,hasReachWeapon,isTargetCharacter,isActorCharacter,isNPC,_uuid,hasReaction,characterWithReaction,npcWithReaction,alliesWithReaction,foesWithReaction,hasCondition,hasEffectBySource,hasEffectStart,actorAction,actorSpell,actorFeat,actorFeats,postTargetInChatTemplate,postInChatTemplate,hasLoadedFirearmOrCrossbow,spellWithTrait,messageWithTrait,messageWithAnyTrait,hasExploitVulnerabilityEffect} from "./detector-context.js";
+import {enemies} from "./core.js";
 async function youreNext(message) {
  if(!message.flags?.pf2e?.appliedDamage||message.flags.pf2e.appliedDamage.isHealing||message.actor?.system?.attributes?.hp?.value!==0)return;
  const origin=message.flags?.pf2e?.origin;
@@ -410,15 +411,12 @@ async function opportuneBackstab(message) {
     if (!messageType(message, 'damage-roll')) {
         return
     }
-    if (isTargetCharacter(message)) {
-        return
-    }
     if (!message.item?.isMelee) {
         return
     }
 
-    characterWithReaction()
-        .filter(a => a.actor?.uuid !== message.actor?.uuid)
+    alliesWithReaction(message.actor)
+        .filter(a => enemies(a.actor, message.target?.actor))
         .forEach(cc => {
             const opportune_backstab = actorFeat(cc.actor, "opportune-backstab");
             if (opportune_backstab && canReachEnemy(message.target?.token, cc.token, cc.actor)) {
@@ -1348,8 +1346,8 @@ async function shieldWardenChampion(message) {
 }
 
 function standStill(message) {
-    if (!isActorCharacter(message.actor) && messageWithTrait(message, "move")) {
-        characterWithReaction()
+    if (messageWithTrait(message, "move")) {
+        foesWithReaction(message.actor)
             .forEach(cc => {
                 const stand_still = actorFeat(cc.actor, "stand-still");
                 if (stand_still && canReachEnemy(message?.token, cc.token, cc.actor)) {
@@ -1360,8 +1358,8 @@ function standStill(message) {
 }
 
 function noEscape(message) {
-    if (!isActorCharacter(message.actor) && messageWithTrait(message, "move")) {
-        characterWithReaction()
+    if (messageWithTrait(message, "move")) {
+        foesWithReaction(message.actor)
             .forEach(cc => {
                 const no_escape = actorFeat(cc.actor, "no-escape");
                 if (no_escape && canReachEnemy(message?.token, cc.token, cc.actor)) {
@@ -1465,12 +1463,7 @@ function interceptAttack(message) {
     if (!messageType(message, 'damage-roll')) {
         return
     }
-    if (!isTargetCharacter(message)) {
-        return
-    }
-
-    characterWithReaction()
-        .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
+    alliesWithReaction(message.target?.actor)
         .filter(a => getEnemyDistance(message.target.token, a.token) <= 10)
         .forEach(cc => {
             const ia = actorAction(cc.actor, "intercept-attack");
