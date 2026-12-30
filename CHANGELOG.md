@@ -1,3 +1,9 @@
+## 14.1.4
+
+Thanks to Umek for contributing this change.
+
+- Offer and spend reactions regardless of the token the GM controls or the level the GM views. Tokens hidden by the GM still get no reactions.
+
 ## 14.1.0
 
 Thanks to Umek for reviewing Reactions and contributing fixes and test coverage.
