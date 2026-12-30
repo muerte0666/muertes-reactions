@@ -168,6 +168,13 @@ export const referenceCatalog=[
     "origin": "PF2e Reaction Checker 1.4.3"
   },
   {
+    "id": "align-qi",
+    "name": "Align Qi",
+    "category": "feat",
+    "detector": "reference",
+    "origin": "PF2e Reaction Checker 1.4.3"
+  },
+  {
     "id": "align-ki",
     "name": "Align Ki",
     "category": "feat",

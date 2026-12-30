@@ -131,6 +131,20 @@ test('Schadenfreude is offered to a spontaneous caster with a slot left', async 
   }
 });
 
+test('reactions to a spell need the right spell, and need it to be cast', async () => {
+  let s = await scene(reaction('banshee-cry', 'A creature within 30 feet Casts a Spell or Activates an Item using a concentrate Activation'), {pc: true});
+  const quiet = spellItem(s.foe);
+  await damage(s.foe, s.ally, quiet, ['fire']); assert.deepEqual(offered(s.me), [], 'the damage of a spell');
+  await cast(s.foe, quiet); assert.deepEqual(offered(s.me), ['banshee-cry'], 'any spell, not only one with sound');
+  s = await scene(reaction('mirror-shield', 'An opponent casting a spell that targets you critically fails a spell attack roll against your AC.', {type: 'feat'}), {pc: true});
+  await attack(s.foe, s.me, s.claw, 'criticalFailure'); assert.deepEqual(offered(s.me), [], 'a claw');
+  await attack(s.foe, s.me, spellItem(s.foe), 'criticalFailure'); assert.deepEqual(offered(s.me), ['mirror-shield']);
+  s = await scene(reaction('align-qi', 'You Cast a Spell that has the monk trait.', {type: 'feat'}), {pc: true});
+  await cast(s.me, spellItem(s.me)); assert.deepEqual(offered(s.me), [], 'a spell of another class');
+  await cast(s.me, spellItem(s.me, {traits: ['monk', 'focus']})); assert.deepEqual(offered(s.me), ['align-qi']);
+  noErrors();
+});
+
 test('old homebrew reactions are found and wait for review, they are not switched on by themselves', async () => {
   await table();
   const {migrateReferenceSettings} = await import('../scripts/settings.js');
