@@ -1,3 +1,9 @@
+## 14.1.2
+
+Thanks to Umek for contributing this change.
+
+- Offer an unused reaction again for the next trigger in the same turn, instead of once per creature and turn. An attack, its damage, and the applied damage remain one opportunity.
+
 ## 14.1.0
 
 Thanks to Umek for reviewing Reactions and contributing fixes and test coverage.
