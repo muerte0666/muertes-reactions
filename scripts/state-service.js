@@ -280,7 +280,7 @@ export async function resolveRequest(message){
     confirmedUse=true;
     const result=game.settings.get(ID,'postUsedMessages')?usageResult(c,item,state,{free:entry.free}):{content:'<p class="mrx-resolved">Reaction used.</p>',receipt:null};
     await prompt.update({[`flags.${ID}.prompt.used`]:true,[`flags.${ID}.receipt`]:result.receipt,content:promptResult(prompt,result.content,true)});
-    if(game.settings.get(ID,'postAbilityCard'))await item.toMessage({flags:{[ID]:{abilityCard:true}}}, {rollMode:'gmroll'});
+    if(game.settings.get(ID,'postAbilityCard'))await item.toMessage(null,{mode:'gm'});
 
   }catch(error){
     const status=confirmedUse?'Reaction used. Chat update failed':'Reaction not used';
