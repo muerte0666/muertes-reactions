@@ -130,7 +130,7 @@ export function reactionData(item){
 }
 export function frequencyAvailable(item,now=0,uses={}){
   const f=item?.system?.frequency;if(f&&typeof f.value==='number')return f.value>0;
-  const record=uses[item.uuid];if(!record)return true;
+  const record=uses[item.id];if(!record)return true;
   const durations={round:6,minute:60,hour:3600,day:86400,'PT1M':60,'PT10M':600,'PT1H':3600,'PT24H':86400};
   const parsed=frequencyWindow(item);
   const duration=durations[f?.per]??parsed?.seconds;return !duration||now-record.at>=duration||record.count<(f?.max??parsed?.max??1);

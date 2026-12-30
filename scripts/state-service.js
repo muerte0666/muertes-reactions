@@ -126,12 +126,13 @@ export async function consume(c,item,options={}){
   const frequency=clone(item.system?.frequency);
   const actorPatch={};
   const oldUses=clone(actor.flags?.[ID]?.uses??{}),uses=clone(oldUses);
-  const previous=uses[item.uuid];
+  // Keyed by id: Foundry splits keys that contain dots, such as a UUID, when it saves them.
+  const previous=uses[item.id];
   const seconds=frequencyWindow(item)?.seconds??86400;
   const within=previous&&game.time.worldTime-previous.at<seconds;
   const count=within?previous.count+1:1;
-  uses[item.uuid]={at:within?previous.at:game.time.worldTime,count};
-  actorPatch[`flags.${ID}.uses`]=uses;
+  uses[item.id]={at:within?previous.at:game.time.worldTime,count};
+  actorPatch[`flags.${ID}.uses`]=_replace(uses);
   if(p.mythicCost)actorPatch['system.resources.mythicPoints.value']=mythic-p.mythicCost;
   let actorChanged=false,itemChanged=false,createdEffects=[];
   try{
@@ -140,7 +141,7 @@ export async function consume(c,item,options={}){
     if(selfEffect)createdEffects=await actor.createEmbeddedDocuments('Item',[selfEffect]);
     const window=frequencyWindow(item);
     if(window&&count>=window.max&&actor.createEmbeddedDocuments){
-      const [cooldown]=await actor.createEmbeddedDocuments('Item',[{name:`Cooldown: ${item.name}`,type:'effect',img:item.img,flags:{[ID]:{cooldown:item.uuid}},system:{slug:`effect-mrx-cooldown-${slug(item)}`,duration:effectDuration(window.seconds),start:{value:uses[item.uuid].at,initiative:c.initiative??null},rules:[],description:{value:'<p>This reaction is unavailable until its frequency resets.</p>'}}}]);
+      const [cooldown]=await actor.createEmbeddedDocuments('Item',[{name:`Cooldown: ${item.name}`,type:'effect',img:item.img,flags:{[ID]:{cooldown:item.uuid}},system:{slug:`effect-mrx-cooldown-${slug(item)}`,duration:effectDuration(window.seconds),start:{value:uses[item.id].at,initiative:c.initiative??null},rules:[],description:{value:'<p>This reaction is unavailable until its frequency resets.</p>'}}}]);
       if(cooldown)createdEffects.push(cooldown);
     }
 
@@ -164,7 +165,7 @@ export async function consume(c,item,options={}){
     await armDisorientingOpening(c,item,options);
   }catch(error){
     for(const effect of createdEffects)await effect.delete();
-    if(actorChanged)await actor.update({[`flags.${ID}.uses`]:oldUses,...(p.mythicCost?{'system.resources.mythicPoints.value':mythic}:{})});
+    if(actorChanged)await actor.update({[`flags.${ID}.uses`]:_replace(oldUses),...(p.mythicCost?{'system.resources.mythicPoints.value':mythic}:{})});
     if(itemChanged)await item.update({'system.frequency.value':frequency.value});
     throw error;
   }
