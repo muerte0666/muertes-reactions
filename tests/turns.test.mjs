@@ -97,3 +97,24 @@ test('a finished prompt has no buttons left', async () => {
   await use(card, {by: player});
   assert.equal(show(card, player).querySelector('[data-mrx-use]'), null);
 });
+
+test('a prompt does not name a creature the players do not know, and does not reveal a hidden one', async () => {
+  await table();
+  const hero = creature({name: 'Hero', pc: true, owner: player, items: [strike()]}), foe = creature({name: 'Secret Spy', x: 1});
+  const combat = fight(hero, foe); await start(combat);
+  await move(foe, 5, 0);
+  assert.match(prompts(hero)[0].content, /Secret Spy/, 'pf2e shows names unless its setting says otherwise');
+  game.pf2e.settings.tokens.nameVisibility = true;
+  try {
+    clear(); await nextTurn(combat); await move(foe, 1, 0, 'step'); await move(foe, 5, 0);
+    const [card] = prompts(hero);
+    assert.ok(card.whisper.includes('p1'));
+    assert.doesNotMatch(card.content, /Secret Spy/); assert.ok(!JSON.stringify(card.flags).includes('Secret Spy'));
+    assert.notEqual(show(card, player).querySelector('[data-mrx-name]').textContent, 'Secret Spy');
+    assert.equal(show(card, gm).querySelector('[data-mrx-name]').textContent, 'Secret Spy');
+  } finally { game.pf2e.settings.tokens.nameVisibility = false; }
+  clear(); await nextTurn(combat); await move(foe, 1, 0, 'step'); foe.hidden = true; await move(foe, 5, 0);
+  const [card] = prompts(hero);
+  assert.deepEqual([...card.whisper].sort(), ['gm', 'gm2'], 'the GM decides about a hidden creature');
+  noErrors();
+});

@@ -120,6 +120,8 @@ Hooks.on('renderChatMessageHTML',(message,html)=>{
     button.addEventListener('click',safe(async()=>{button.disabled=true;try{await requestUndo(message.id);}catch(error){button.disabled=false;throw error;}}));
   });
   const card=message.flags?.[ID]?.prompt;
+  const name=game.user.isGM&&card?.targetUuid?fromUuidSync(card.targetUuid)?.name:null;
+  if(name)root.querySelectorAll('[data-mrx-name]').forEach(e=>{e.textContent=name;});
   root.querySelectorAll('[data-mrx-use]').forEach(button=>button.addEventListener('click',safe(async()=>{
     if(!enabled())return;
     const c=game.combats.get(card?.combatId)?.combatants.get(card?.combatantId);
