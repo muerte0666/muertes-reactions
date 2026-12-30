@@ -1,4 +1,7 @@
-import {officialCatalog} from './official-catalog.js';
+import {officialCatalog as officialBase} from './official-catalog.js';
+import {extraCatalog} from './extra-catalog.js';
+// The official export predates some pf2e items; the supplement fills the gap.
+const officialCatalog=[...officialBase,...extraCatalog.filter(r=>!officialBase.some(o=>o.id===r.id))];
 import {referenceCatalog} from './reference-catalog.js';
 import {aonCatalog} from './aon-catalog.js';
 import {ID,slug,traits,items,enemies,allied} from './core.js';

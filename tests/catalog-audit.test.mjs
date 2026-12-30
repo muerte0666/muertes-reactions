@@ -46,6 +46,13 @@ const rows = [...unique.values()].map(r => {
 // field, a broken source text) or mix several event kinds in one sentence.
 const KNOWN_SILENT = new Set(['hasty-celebration', 'storied-companion', 'ride-by-recovery', 'defend-mount', 'converge', 'frenzied-dance']);
 
+test('every classified trigger can fire for at least one kind of event', () => {
+  const silent = rows.filter(r => r.acc && !r.acc.size && !KNOWN_SILENT.has(r.id)).map(r => `${r.id}: ${r.trigger}`);
+  assert.deepEqual(silent, []);
+  const stale = [...KNOWN_SILENT].filter(id => !rows.some(r => r.id === id && r.acc && !r.acc.size));
+  assert.deepEqual(stale, [], 'these now fire; remove them from KNOWN_SILENT');
+});
+
 const OTHERS = /\b(ally|allies|allied|companion|mount|eidolon|familiar|bonded|partner|pet|each creature|creatures|another|other)\b|\bor\b/i;
 
 test('"damages / hits / targets you" never fires when somebody else is the target', () => {

@@ -30,7 +30,7 @@ Supported pool sources include Tactical/Combat Reflexes, Quick Shield Block, Div
 
 The Encounter tab shows each combatant's general and restricted pools. GMs can correct remaining counts, set actor base/initiative overrides, block reactions and grant temporary reactions that expire at that actor's next turn. Use temporary grants for Commander Drilled Reactions, Preparation, Seasoned Command and other situational grants whose eligibility needs adjudication.
 
-The Library tab has 773 distinct names/slugs merged from 112 reference entries, 737 official PF2e reaction documents, and 648 captured AoN export entries. Source documents and name counts differ because of duplicate and legacy variants. Catalog inclusion is not a claim of full trigger automation. The manager distinguishes retained reference detectors, candidate trigger reminders and manual-review triggers.
+The Library tab has 785 distinct names/slugs merged from 112 reference entries, 749 official PF2e reaction documents, and 648 captured AoN export entries. Source documents and name counts differ because of duplicate and legacy variants. Catalog inclusion is not a claim of full trigger automation. The manager distinguishes retained reference detectors, candidate trigger reminders and manual-review triggers.
 
 Use Coverage & Scan to read installed item-pack indexes for additional reactions. Actor-owned reaction items are discovered independently. Complex perception, target relationships, item activations, companion links and prerequisites may still require manual review. Configure a companion's owner actor UUID in Actor Settings for companion-save reminders.
 

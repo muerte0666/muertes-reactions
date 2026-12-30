@@ -9,3 +9,8 @@ test('profile and isReaction use catalog data by slug', () => {
   assert.ok(isReaction(item));
   assert.ok(!isReaction({name: 'Plain Sword', slug: 'plain-sword', system: {}}));
 });
+
+test('supplement rows are part of the official catalog', () => {
+  for (const id of ['fey-flicker', 'keep-the-party-going', 'comical-recovery']) assert.ok(officialCatalog.some(r => r.id === id && r.trigger), id);
+  assert.equal(new Set(officialCatalog.map(r => r.id + '|' + r.path)).size, officialCatalog.length);
+});
