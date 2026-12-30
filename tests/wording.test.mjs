@@ -26,3 +26,7 @@ test('wordings that worked before', async () => {
   await check('mental-ward', 'You fail or critically fail a saving throw against a mental effect', [s => save(s.me, s.foe)], [s => save(s.me, s.foe, 'success'), s => save(s.ally, s.foe)]);
   await check('its-not-over', 'You\'re reduced to 0 Hit Points', [s => applied(s.foe, s.me, s.claw, 0)], [s => applied(s.foe, s.me, s.claw, 1), s => applied(s.foe, s.ally, s.claw, 0)]);
 });
+
+test('Hit Points are not a hit', async () => {
+  await check('siphon-life', 'A creature within 60 feet uses a healing effect that restores Hit Points', [], [s => attack(s.foe, s.me, s.claw), s => attack(s.ally, s.foe, s.friends)]);
+});

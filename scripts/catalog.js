@@ -54,7 +54,7 @@ export function triggerFamily(trigger, id = '') {
   if (/casts? a spell|casting a spell|spell is cast/.test(t)) return 'spell';
   if (/damage|takes? .*damage/.test(t)) return 'damage';
   if (/moves?|leaves? a square|move action/.test(t)) return 'move';
-  if (/attack|strike|\bhits?\b|targets you/.test(t)) return 'attack';
+  if (/attack|strike|\bhits?\b(?! points?)|targets you/.test(t)) return 'attack';
   return 'review';
 }
 const YOU_OR_ALLY = /\byou or (?:an?|your|another) (?:[a-z]+ )?ally\b|\bally or you\b/;
