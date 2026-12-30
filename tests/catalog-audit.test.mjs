@@ -48,6 +48,28 @@ const KNOWN_SILENT = new Set(['hasty-celebration', 'storied-companion', 'ride-by
 
 const OTHERS = /\b(ally|allies|allied|companion|mount|eidolon|familiar|bonded|partner|pet|each creature|creatures|another|other)\b|\bor\b/i;
 
+test('"damages / hits / targets you" never fires when somebody else is the target', () => {
+  const victimYou = t => /\b(?:damages?|hits?|targets?|against|attacks?|strikes?|misses|deals? [a-z ]*damage to) you\b|\byou(?: are| would be| take| would take|['’]re) (?:hit|targeted|damaged|attacked|about to take|the target)/i.test(t);
+  const bad = rows.filter(r => r.acc && ['attack', 'damage'].includes(r.family) && victimYou(r.trigger) && !OTHERS.test(r.trigger)
+    && [...r.acc].some(a => /^(EoA|AoE|EoE):(attack|damage)$/.test(a))).map(r => `${r.id}: ${r.trigger}`);
+  assert.deepEqual(bad, []);
+});
+
+test('"You gain/become <condition>" and "You make/hit/fail ..." fire for the owner only', () => {
+  const KNOWN = new Set(['savor-the-hunt', 'guardian-ghosts']); // "You cause a creature to ..." and a compound damage + companion trigger
+  const bad = rows.filter(r => r.acc && /^you(?:'re| |’re)/i.test(r.trigger) && !OTHERS.test(r.trigger) && !KNOWN.has(r.id)
+    && ['condition', 'attack', 'damage', 'save', 'skill', 'spell', 'zero-hp'].includes(r.family)
+    && [...r.acc].some(a => !/^(Oself|OoE|EoO)/.test(a) && a.endsWith(`:${{skill: 'skill', save: 'save', condition: 'condition', spell: 'spell', 'zero-hp': 'zero-hp', damage: 'damage', attack: 'attack'}[r.family]}`)))
+    .map(r => `${r.id}: ${r.trigger}`);
+  assert.deepEqual(bad, []);
+});
+
+test('"An ally ... makes/succeeds/fails ..." fires when the ally acts, not when a foe attacks the ally', () => {
+  const bad = rows.filter(r => r.acc && r.family === 'attack' && /^an? (?:adjacent )?ally(?: within [^,.]*?)? (?:critically )?(?:makes|succeeds|fails|misses|hits)\b/i.test(r.trigger)
+    && r.acc.has('EoA:attack')).map(r => `${r.id}: ${r.trigger}`);
+  assert.deepEqual(bad, []);
+});
+
 test('audit size does not silently shrink', () => {
   assert.ok(rows.length > 700, `only ${rows.length} unique triggers audited`);
   assert.ok(rows.filter(r => r.acc).length > 600);

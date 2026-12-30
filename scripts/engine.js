@@ -2,8 +2,9 @@ import {eatFireNativeUse} from './eat-fire.js';
 import {resolveDisorientingOpening} from './disorienting-opening.js';
 import {ID,chatPill,slug,traits,items,escape,allied,enemies,eligiblePools,frequencyAvailable,incapacitated,restriction} from './core.js';
 import {referenceDetectors} from './reference-detectors.js';
+import {subjectIsTarget} from './trigger-text.js';
 import {beginDetectors,endDetectors,getEnemyDistance,canReachEnemy} from './detector-context.js';
-import {actorReactions,profile,triggerMatches,triggerFamily,referenceCatalog,strip,validateHomebrew,triggerRejection} from './catalog.js';
+import {actorReactions,profile,triggerMatches,triggerFamily,triggerText,referenceCatalog,strip,validateHomebrew,triggerRejection} from './catalog.js';
 import {available,stateOf,turnKey,recipients,enabled,activeGM,serialize,consume,reactionOf,promptsMuted,cannotReact} from './state-service.js';
 import {SHARE_LIFE,shareLifeInRange,shareLifeLink} from './share-life.js';
 const processed=new Set();
@@ -36,18 +37,22 @@ export function normalizeMessage(message){
   const targetToken=message.target?.token??resolve(context.target?.token)??resolve(f.target?.token);
   const targetActor=message.target?.actor??targetToken?.actor??resolve(context.target?.actor)??resolve(f.target?.actor);
   const actorToken=message.token??resolve(context.token)??message.actor?.getActiveTokens?.()[0]?.document;
-  const effectTraits=[...new Set([...traits(effectItem),...(effectItem?.castingTraits??[]),...(context.traits??[]).map(t=>t.name??t),...(context.options??[]).filter(t=>t.startsWith('item:trait:')).map(t=>t.slice(11))])];
+  const effectTraits=[...new Set([...traits(effectItem),...(effectItem?.castingTraits??[]),...(effectItem?.system?.traits?.traditions??[]),...(context.traits??[]).map(t=>t.name??t),...(context.options??[]).filter(t=>t.startsWith('item:trait:')).map(t=>t.slice(11))])];
   const damageTypes=[...new Set([...(applied?.damage?.instances??[]).map(i=>i.type),...(originMessage?.rolls??message.rolls??[]).flatMap(r=>(r.instances??[]).map(i=>i.type)),...Object.values(effectItem?.system?.damageRolls??{}).map(i=>i.damageType),effectItem?.system?.damage?.damageType].filter(Boolean))];
   const kinds={'attack-roll':'attack','spell-attack-roll':'attack','saving-throw':'save','skill-check':'skill','perception-check':'perception','damage-roll':'damage','spell-cast':'spell'};
   const kind=applied?(applied.isReverted?'ignored':applied.isHealing?'healing':'damage'):kinds[context.type]??(!context.type&&message.item?.type==='spell'?'spell':'action');
-  return {id:f.origin?.messageId?`ChatMessage.${f.origin.messageId}`:message.uuid??message.id,kind,actor:applied?originActor:message.actor,target:applied?message.actor:targetActor,item:applied?originItem:message.item,token:applied?(sourceToken?.document??sourceToken):actorToken,targetToken:applied?message.token:targetToken,outcome:context.outcome,saveType:context.statistic??context.saveType??(context.domains??[]).find(d=>['fortitude','reflex','will'].includes(d))??(context.options??[]).find(o=>/^check:statistic:(fortitude|reflex|will)$/.test(o))?.split(':').at(-1),damagingArea:Boolean(effectItem?.system?.area&&Object.keys(effectItem?.system?.damage??effectItem?.system?.damageRolls??{}).length),traits:effectTraits,damageTypes,message,applied:Boolean(applied),zeroHP:Boolean(applied&&!applied.isHealing&&message.actor?.system?.attributes?.hp?.value===0),amount:message.rolls?.[0]?.total??0};
+  return {id:f.origin?.messageId?`ChatMessage.${f.origin.messageId}`:message.uuid??message.id,kind,actor:applied?originActor:message.actor,target:applied?message.actor:targetActor,item:applied?originItem:message.item,token:applied?(sourceToken?.document??sourceToken):actorToken,targetToken:applied?message.token:targetToken,outcome:context.outcome,saveType:context.statistic??context.saveType??(context.domains??[]).find(d=>['fortitude','reflex','will'].includes(d))??(context.options??[]).find(o=>/^check:statistic:(fortitude|reflex|will)$/.test(o))?.split(':').at(-1),damagingArea:Boolean(effectItem?.system?.area&&Object.keys(effectItem?.system?.damage??effectItem?.system?.damageRolls??{}).length),traits:effectTraits,damageTypes,message,applied:Boolean(applied),zeroHP:Boolean(applied&&!applied.isHealing&&message.actor?.system?.attributes?.hp?.value===0),amount:message.rolls?.[0]?.total??0,targets:kind==='spell'?[...(message.author?.targets??[])].map(t=>t.actor).filter(Boolean):undefined};
 }
 function enabledRule(id){return !(game.settings.get(ID,'disabledReactions')??[]).includes(id);}
 export function withinTriggerRange(p,e,c){
   if(p.id===SHARE_LIFE)return shareLifeInRange(c.token,e.targetToken);
-  const t=p.trigger.toLowerCase().replace(/’/g,"'");
-  const range=/within (\d+) feet/.exec(t),source=c.token;
-  const target=(/ally|companion/.test(t)||triggerFamily(p.trigger,p.id)==='death')&&e.targetToken?e.targetToken:e.token;
+  const t=triggerText(p).toLowerCase().replace(/’/g,"'");
+  const range=/within (\d+) (?:feet|ft)/.exec(t),source=c.token;
+  // Measure against the creature the trigger is about: the target for "an ally ... is targeted/reduced to 0", otherwise the actor;
+  // for "ends its move adjacent" the end position of the mover.
+  const aboutTarget=(subjectIsTarget(t)||triggerFamily(triggerText(p),p.id)==='death')&&e.targetToken;
+  let target=aboutTarget?e.targetToken:e.token;
+  if(!aboutTarget&&e.kind==='move'&&/ends? (?:its|their) move/.test(t)){if(!e.endToken)return false;target=e.endToken;}
   if(range&&getEnemyDistance(source,target)>Number(range[1]))return false;
   if(/adjacent/.test(t)&&getEnemyDistance(source,target)>5)return false;
   if(/\b(?:within|in) (?:your|their|its|the [a-z -]+\'s) reach/.test(t)&&!canReachEnemy(target,source,c.actor))return false;
@@ -93,9 +98,8 @@ export async function processEvent(event){
     if(strikeReaction&&event.kind==='action'&&event.traits?.includes('move')&&!event.traits.includes('manipulate'))return;
     if(event.actor?.uuid===c.actor.uuid&&event.token?.uuid&&c.token?.uuid&&event.token.uuid!==c.token.uuid)return;
     if(event.targetToken?.uuid&&c.token?.uuid&&event.target?.uuid===c.actor.uuid&&event.targetToken.uuid!==c.token.uuid)return;
-    
     const candidate=profile(item);
-    if(event.message&&!event.applied&&triggerFamily(candidate.trigger,candidate.id)==='zero-hp'){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Waiting for damage application'});return;}
+    if(event.message&&!event.applied&&triggerFamily(triggerText(candidate),candidate.id)==='zero-hp'){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason:'Waiting for damage application'});return;}
     const reason=triggerRejection(candidate,event,c.actor);
     if(reason){trace('rejected',event,{owner:c.actor.uuid,reaction:slug(item),reason});return;}
     if(!enabledRule(slug(item)))return;

@@ -18,3 +18,29 @@ test('a downed creature can use only death-triggered reactions, and only at 0 HP
   assert.equal(cannotReact(c, {slug: 'shield-block', type: 'action'}), true);
   assert.equal(cannotReact({...c, hidden: true}, {slug: 'ferocity', type: 'action'}), true);
 });
+
+test('only the last stretch of a move carries its end position', () => {
+  const token = {actor: {}, uuid: 'T', width: 1, height: 1};
+  const move = pending => ({id: 'm', origin: {x: 0, y: 0}, destination: {x: 100, y: 0, action: 'walk'}, passed: {waypoints: []}, pending: {waypoints: pending}});
+  const grid = {isGridless: true};
+  assert.equal(tokenMovementEvent(token, move([]), {}, grid).endToken._mrxPosition.x, 100);
+  assert.equal(tokenMovementEvent(token, move([{x: 200}]), {}, grid).endToken, undefined);
+  assert.equal(tokenMovementEvent(token, move([]), {mrxSkip: true}, grid), undefined);
+});
+
+test('victims named in the trigger: you, you or an ally, the owner dying, an ally\'s condition', () => {
+  const mk = (n, alliance) => ({uuid: 'Actor.' + n, alliance, flags: {}, type: 'npc'});
+  const me = mk('me', 'opposition'), pal = mk('pal', 'opposition'), hero = mk('hero', 'party');
+  const hit = target => ({kind: 'damage', actor: hero, target, damageTypes: ['fire'], outcome: 'success', applied: true});
+  const p = trigger => ({id: 'x', trigger});
+  for (const who of [me, pal]) assert.ok(triggerMatches(p('An effect would deal fire damage to you or an ally within range'), hit(who), me));
+  assert.ok(!triggerMatches(p('An effect would deal fire damage to you or an ally within range'), hit(hero), me));
+  assert.ok(triggerMatches(p('You would take damage from a Strike while one of your undead companions is adjacent to you.'), hit(me), me));
+  assert.ok(!triggerMatches(p('You would take damage from a Strike while one of your undead companions is adjacent to you.'), hit(pal), me));
+  assert.ok(triggerMatches(p('you dies'), {kind: 'death', actor: me}, me));
+  assert.ok(!triggerMatches(p('you dies'), {kind: 'death', actor: hero}, me));
+  const dying = actor => ({kind: 'condition', condition: 'dying', actor});
+  assert.ok(triggerMatches(p("The Dying condition of an ally you're observing would increase."), dying(pal), me));
+  assert.ok(!triggerMatches(p("The Dying condition of an ally you're observing would increase."), dying(me), me));
+  assert.ok(triggerMatches(p('You hit a creature.'), {kind: 'attack', actor: me, target: hero, outcome: 'success'}, me), '"you hit" is the attacker, not the target');
+});

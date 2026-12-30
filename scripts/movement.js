@@ -32,6 +32,8 @@ export function tokenMovementEvent(token, movement, operation, grid) {
     movementSegment: JSON.stringify([x,y,elevation,level]),
     kind: 'move', actor: token.actor, token: snapshot(positions[0]),
     movementPath: positions.map(snapshot),
+    // Only the last stretch of a move ends it; earlier stretches still have waypoints ahead.
+    endToken: movement.pending?.waypoints?.length ? undefined : snapshot({x,y,elevation,level}),
     item: {type: 'action', slug: 'movement', system: {traits: {value: ['move']}}},
     voluntary: true
   };
