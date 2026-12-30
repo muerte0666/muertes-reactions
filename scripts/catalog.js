@@ -26,6 +26,8 @@ export function profile(item){
   return {...official,id:slug(item),name:item.name,traits:traits(item),trigger,matchTrigger,mythicCost:official?.mythicCost??(/(?:^|[.!?]\s+)(?:Before you [^.]+?,\s*)?(?:Spend|You spend|spend) (?:a|1|one) Mythic Point\b/i.test(strip(description))?1:0),item};
 }
 export function isReaction(item){
+  // Mage Hunter, or a monster's Cleave: one or more actions that share the name of a reaction.
+  if(item?.system?.actionType?.value==='action')return false;
   return item?.system?.actionType?.value==='reaction'||item?.system?.time?.value==='reaction'||item?.actionCost?.type==='reaction'||reactionIds.has(slug(item));
 }
 export function actorReactions(actor){return items(actor).filter(isReaction).map(profile);}

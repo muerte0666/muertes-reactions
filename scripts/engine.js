@@ -94,6 +94,8 @@ export async function processEvent(event){
   }
   function collect({combatant:c,item,needTarget=false,free=false}){
     if(!c?.actor||!item||promptsMuted(c,item)||cannotReact(c,item))return;
+    if(item.system?.actionType?.value==='action')return;
+    free||=item.system?.actionType?.value==='free';
     const strikeReaction=['reactive-strike','attack-of-opportunity'].includes(slug(item));
     if(strikeReaction&&(incapacitated(event.actor,event.token)||incapacitated(event.target,event.targetToken)))return;
     if(strikeReaction&&event.kind==='action'&&event.traits?.includes('move')&&!event.traits.includes('manipulate'))return;
@@ -121,6 +123,7 @@ export async function processEvent(event){
   }
   const adapter={ruleId:'',available:(c,name)=>{
     const item=items(c.actor).find(i=>slug(i)===name);
+    if(item?.system?.actionType?.value==='free')return !cannotReact(c,item);
     return Boolean(item&&available(c,item));
   },collect};
   const message=event.message??{id:event.id,actor:event.actor,token:event.token,item:event.item,movementPath:event.movementPath,target:event.target?{actor:event.target,token:event.targetToken}:undefined,flags:{pf2e:{context:{type:event.kind==='move'?'action':event.kind,outcome:event.outcome,options:[]}}}};

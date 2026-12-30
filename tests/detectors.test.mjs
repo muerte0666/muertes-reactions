@@ -192,3 +192,20 @@ test('champion reactions use the aura of the champion, or 15 feet without one', 
   }
   noErrors();
 });
+
+test('a free action costs no reaction, and an action is no reaction', async () => {
+  const s = await scene(reaction('disarming-block', 'You Shield Block a melee Strike made with a held weapon.', {type: 'feat', system: {actionType: {value: 'free'}}}), {pc: true});
+  const {stateOf, saveState} = await import('../scripts/state-service.js');
+  const state = structuredClone(stateOf(s.me.combatant)); state.pools[0].remaining = 0; await saveState(s.me.combatant, state);
+  await chat({actor: s.me.actor, token: s.me, item: s.claw, context: {type: 'damage-taken'}, flags: {origin: {uuid: s.claw.uuid, actor: s.foe.actor.uuid}, appliedDamage: {isHealing: false, shield: {damage: 3}, damage: {instances: [{type: 'slashing'}]}}}});
+  assert.deepEqual(offered(s.me), ['disarming-block'], 'Shield Block has just spent the reaction');
+  await use(prompts(s.me)[0], {by: player});
+  assert.equal(prompts(s.me)[0].flags['muertes-reactions'].prompt.used, true);
+  assert.equal(await left(s.me), 0);
+  const {isReaction} = await import('../scripts/catalog.js');
+  const hunter = {slug: 'mage-hunter', name: 'Mage Hunter', type: 'feat', system: {actionType: {value: 'action'}, actions: {value: 2}}};
+  const h = await scene(hunter, {pc: true});
+  await cast(h.foe, spellItem(h.foe)); assert.deepEqual(offered(h.me), [], 'two actions on your own turn');
+  assert.equal(isReaction(h.me.actor.items[0]), false);
+  noErrors();
+});
