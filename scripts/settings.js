@@ -30,6 +30,8 @@ export function registerSettings(Home,Manager){
   game.settings.registerMenu(ID,'manager',{name:'Reaction Manager',label:'Open Reaction Manager',icon:'fas fa-list-check',type:Manager,restricted:true});
   game.keybindings.register(ID,'skipMovement',{name:'Suppress reaction prompts for movement',hint:'Hold while moving a token for a Step, teleport, forced move, or correction.',editable:[{key:'KeyV'}],onDown:()=>{game.mrx.skipMovement=true;return true;},onUp:()=>{game.mrx.skipMovement=false;return true;}});
 }
+// The names under which the old module listed these reactions.
+const RENAMED={'align-qi':['align-ki'],'shield-warden':['shield-warden-fighter','shield-warden-champion'],'everdistant-defense':['verdistant-defense']};
 export async function migrateReferenceSettings(){
   if(!game.user.isGM||game.users.activeGM?.id!==game.user.id||game.settings.get(ID,'migration'))return;
   // World settings live in the Setting collection keyed by document id, so look them up by their key.
@@ -48,7 +50,7 @@ export async function migrateReferenceSettings(){
   if(effects.length)await put('showIndicators',effects.some(v=>v===true||v==='true'));
   // Old storage lists the ENABLED built-in reactions; the new setting lists the disabled ones.
   const enabledBuiltin=read('builtinReactionsEnabled');
-  if(Array.isArray(enabledBuiltin)&&enabledBuiltin.length)await put('disabledReactions',referenceCatalog.map(r=>r.id).filter(id=>!enabledBuiltin.includes(id)));
+  if(Array.isArray(enabledBuiltin)&&enabledBuiltin.length)await put('disabledReactions',referenceCatalog.map(r=>r.id).filter(id=>![id,...RENAMED[id]??[]].some(x=>enabledBuiltin.includes(x))));
   // The old homebrew rules are kept for review rather than silently changing their meaning. The Manager converts them.
   const homebrew=read('homebrewReactions'),kept=Array.isArray(homebrew)?homebrew.length:0;
   if(kept||errors.length)await game.settings.set(ID,'packScan',{...game.settings.get(ID,'packScan'),...(kept&&{legacyHomebrew:homebrew}),migrationErrors:errors});

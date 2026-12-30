@@ -145,6 +145,32 @@ test('reactions to a spell need the right spell, and need it to be cast', async 
   noErrors();
 });
 
+test('Everdistant Defense and Shield Warden are found under their names in pf2e', async () => {
+  const defense = () => scene(reaction('everdistant-defense', 'A creature within your aura is targeted by a ranged attack or a creature moves through your aura.', {type: 'feat'}), {pc: true, auras: [{slug: 'champions-aura', radius: 15}]});
+  let s = await defense(), bow = strikeItem(s.foe, {isMelee: false, isRanged: true});
+  await move(s.foe2, 12, 12, 'step'); await move(s.foe2, 12, 9); await attack(s.foe, s.ally, s.claw); assert.deepEqual(offered(s.me), [], 'far away; a melee attack');
+  await attack(s.foe, s.ally, bow); assert.deepEqual(offered(s.me), ['everdistant-defense']);
+  s = await defense(); await move(s.foe, 9, 0); assert.deepEqual(offered(s.me), ['everdistant-defense']);
+  s = await scene({slug: 'shield-warden', name: 'Shield Warden', type: 'feat', system: {description: {value: '<p>When you have a shield raised, you can use your Shield Block reaction when an attack is made against an ally adjacent to you.</p>'}}},
+    {pc: true, items: [{type: 'effect', slug: 'effect-raise-a-shield'}, {type: 'feat', slug: 'quick-shield-block'}]});
+  await damage(s.foe, s.ally, s.claw); assert.deepEqual(offered(s.me), ['shield-warden']);
+  assert.equal(await left(s.me), 4);
+  await use(prompts(s.me)[0]);
+  const {stateOf} = await import('../scripts/state-service.js');
+  assert.equal(stateOf(s.me.combatant).pools.find(p => p.id === 'quick-shield-block').remaining, 0, 'it is a Shield Block');
+  noErrors();
+});
+
+test('importing the old settings keeps a renamed reaction switched on', async () => {
+  await table();
+  const {migrateReferenceSettings} = await import('../scripts/settings.js');
+  const storage = game.settings.storage; settings.migration = 0;
+  game.settings.storage = {get: () => [{key: 'pf2e-reaction.builtinReactionsEnabled', value: ['align-ki', 'shield-warden-champion']}]};
+  try { await migrateReferenceSettings(); } finally { game.settings.storage = storage; }
+  for (const id of ['align-ki', 'align-qi', 'shield-warden']) assert.ok(!settings.disabledReactions.includes(id), id);
+  assert.ok(settings.disabledReactions.includes('cleave'));
+});
+
 test('old homebrew reactions are found and wait for review, they are not switched on by themselves', async () => {
   await table();
   const {migrateReferenceSettings} = await import('../scripts/settings.js');

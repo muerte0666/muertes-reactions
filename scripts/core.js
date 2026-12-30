@@ -126,7 +126,7 @@ export function spend(state,actor,reaction,{triggerId,poolId,now=0}={}){
 export function reactionData(item){
   const id=slug(item);const ts=traits(item);
   // General feats granted by guardian class features need explicit eligibility too.
-  return {slug:id,traits:ts,aliases:['reactive-strike','attack-of-opportunity'].includes(id)?strike:[]};
+  return {slug:id,traits:ts,aliases:['reactive-strike','attack-of-opportunity'].includes(id)?strike:id.startsWith('shield-warden')?['shield-block']:[]};
 }
 // pf2e gives uses back at the start of a turn or round, with the daily preparations or a rest. It leaves these to the table.
 const TIMED={PT1M:60,PT10M:600,PT1H:3600};

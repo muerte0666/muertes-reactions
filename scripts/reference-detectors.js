@@ -1,7 +1,7 @@
 // Trigger detectors adapted from PF2e Reaction Checker 1.4.3 by Reyzor.
 // Apache-2.0; modified for Muerte's Reactions. See THIRD-PARTY-NOTICES.md.
 import {damageTypesOf,calculateDegreeOfSuccess,hasEffect,heldItems,messageType,failureMessageOutcome,criticalFailureMessageOutcome,successMessageOutcome,criticalSuccessMessageOutcome,anyFailureMessageOutcome,anySuccessMessageOutcome,hasOption,actorActionBySource,actorSpellBySource,actorFeatBySource,canReachEnemy,passesReach,adjacentEnemy,getEnemyDistance,nonReach,actorHeldWeapon,hasReachWeapon,isTargetCharacter,isActorCharacter,isNPC,_uuid,hasReaction,characterWithReaction,npcWithReaction,alliesWithReaction,foesWithReaction,hasCondition,hasEffectBySource,hasEffectStart,actorAction,actorSpell,actorFeat,actorFeats,postTargetInChatTemplate,postInChatTemplate,hasLoadedFirearmOrCrossbow,spellWithTrait,messageWithTrait,messageWithAnyTrait,hasExploitVulnerabilityEffect} from "./detector-context.js";
-import {enemies} from "./core.js";
+import {allied,enemies} from "./core.js";
 /** A saving throw against something that comes from an enemy. An unknown source counts, the player can still pass. */
 async function againstEnemy(message) {
     const origin = message?.flags?.pf2e?.origin;
@@ -1294,52 +1294,18 @@ async function guardiansDeflectionSwashbuckler(message) {
     }
 }
 
-async function shieldWardenFighter(message) {
-    if (!messageType(message, 'damage-roll')) {
-        return
-    }
-    if (!isTargetCharacter(message)) {
-        return
-    }
-    const dTypes = damageTypesOf(message);
-    if (dTypes.filter(a => a === "bludgeoning" || a === "piercing" || a === "slashing").length === 0) {
-        return;
-    }
-
-    characterWithReaction()
-        .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
-        .filter(a => hasEffect(a.actor, "effect-raise-a-shield"))
-        .filter(a => adjacentEnemy(message.target?.token, a.token))
-        .forEach(cc => {
-            const shield_warden = actorFeat(cc.actor, "shield-warden-fighter");
-            if (shield_warden) {
-                postTargetInChatTemplate(_uuid(shield_warden), cc, undefined);
-            }
-        })
-}
-
-async function shieldWardenChampion(message) {
-    if (!messageType(message, 'damage-roll')) {
-        return
-    }
-    if (!isTargetCharacter(message)) {
-        return
-    }
-    const dTypes = damageTypesOf(message);
-    if (dTypes.filter(a => a === "bludgeoning" || a === "piercing" || a === "slashing").length === 0) {
-        return;
-    }
-
-    characterWithReaction()
-        .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
-        .filter(a => hasEffect(a.actor, "effect-raise-a-shield"))
-        .filter(a => adjacentEnemy(message.target?.token, a.token))
-        .forEach(cc => {
-            const shield_warden = actorFeat(cc.actor, "shield-warden-champion");
-            if (shield_warden) {
-                postTargetInChatTemplate(_uuid(shield_warden), cc);
-            }
-        })
+// pf2e has one feat "shield-warden" now; characters made earlier can still have the old ones.
+function shieldWarden(slug) {
+    return message => {
+        if (!messageType(message, 'damage-roll')) return;
+        if (!damageTypesOf(message).some(a => ["bludgeoning", "piercing", "slashing"].includes(a))) return;
+        alliesWithReaction(message.target?.actor)
+            .filter(a => hasEffect(a.actor, "effect-raise-a-shield") && adjacentEnemy(message.target?.token, a.token))
+            .forEach(cc => {
+                const shield_warden = actorFeat(cc.actor, slug);
+                if (shield_warden) postTargetInChatTemplate(_uuid(shield_warden), cc);
+            });
+    };
 }
 
 function standStill(message) {
@@ -1366,20 +1332,19 @@ function noEscape(message) {
     }
 }
 
-function verdistantDefense(message) {
-    if (!isActorCharacter(message.actor) && messageWithTrait(message, "move")) {
-        characterWithReaction()
-            .filter(a => a.actor?.auras?.size > 0)
-            .forEach(cc => {
-                const everdistant_defense = actorFeat(cc.actor, "everdistant-defense");
-                if (everdistant_defense) {
-                    const radius = Math.max(...Array.from(cc.actor.auras.values()).map(a => a.radius));
-                    if (getEnemyDistance(message.token, cc.token) <= radius) {
-                        postInChatTemplate(_uuid(everdistant_defense), cc);
-                    }
-                }
-            })
-    }
+function everdistantDefense(message) {
+    const shot = messageType(message, 'attack-roll') && (message.item?.isRanged === true || hasOption(message, "item:ranged"));
+    if (!shot && !messageWithAnyTrait(message, ["move"])) return;
+    (game.combat?.turns ?? [])
+        .filter(cc => (shot ? allied(cc.actor, message.target?.actor) : enemies(cc.actor, message.actor)) && hasReaction(cc))
+        .forEach(cc => {
+            const everdistant_defense = actorFeat(cc.actor, "everdistant-defense");
+            const radius = Math.max(0, ...Array.from(cc.actor.auras?.values() ?? []).map(a => a.radius));
+            const places = shot ? [message.target.token] : message.movementPath ?? [message.token];
+            if (everdistant_defense && radius && places.some(p => getEnemyDistance(p, cc.token) <= radius)) {
+                postInChatTemplate(_uuid(everdistant_defense), cc);
+            }
+        })
 }
 
 function eerieFlicker(message) {
@@ -1506,4 +1471,4 @@ async function schadenfreude(message) {
         }
     }
 };
-export const referenceDetectors={"opportune-backstab":opportuneBackstab,"disarming-block":disarmingBlock,"convincing-illusion":convincingIllusion,"ring-bell":ringBell,"youre-next":youreNext,"mental-static":mentalStatic,"premonition-of-clarity":premonitionOfClarity,"grit-and-tenacity":gritAndTenacity,"emergency-targe":emergencyTarge,"schadenfreude":schadenfreude,"ferocity":ferocity,"orc-ferocity":orcFerocity,"entitys-resurgence":entitysResurgence,"final-spite":finalSpite,"cheat-death":cheatDeath,"cleave":cleave,"shield-block":shieldBlock,"banshee-cry":bansheeCry,"electric-counter":electricCounter,"all-in-my-head":allInMyHead,"unexpected-shift":unexpectedShift,"resounding-finale":resoundingFinale,"reverberate":reverberate,"verdant-presence":verdantPresence,"align-ki":alignKi,"align-qi":alignKi,"mage-hunter":mageHunter,"counter-thought":counterThought,"accompany":accompany,"spell-relay":spellRelay,"you-failed-to-account-for-this":youFailedToAccountForThis,"suspect-of-opportunity":suspectOfOpportunity,"foresee-danger":foreseeDanger,"mirror-shield":mirrorShield,"spiritual-guides":spiritualGuides,"squawk":squawk,"sacrifice-armor":sacrificeArmor,"reactive-transformation":reactiveTransformation,"amulets-abeyance":amuletsAbeyance,"retributive-strike":retributiveStrike,"denier-of-destruction":denierOfDestruction,"glimpse-of-redemption":glimpseOfRedemption,"flash-of-grandeur":flashOfGrandeur,"liberating-step":liberatingStep,"fake-out":fakeOut,"ruby-resurrection":rubyResurrection,"rapid-response":rapidResponse,"no":no,"wounded-rage":woundedRage,"negate-damage":negateDamage,"distracting-explosion":distractingExplosion,"embrace-the-pain":embraceThePain,"reactive-gnaw":reactiveGnaw,"retaliatory-cleansing":retaliatoryCleansing,"iron-command":ironCommand,"selfish-shield":selfishShield,"destructive-vengeance":destructiveVengeance,"nimble-dodge":nimbleDodge,"ectoplasmic-shield":ectoplasmicShield,"airy-step":airyStep,"farabellus-flip":farabellusFlip,"reactive-shield":reactiveShield,"pirouette":pirouette,"fiery-retort":fieryRetort,"knights-retaliation":knightsRetaliation,"tangle-of-battle":tangleOfBattle,"clever-gambit":cleverGambit,"opportune-riposte":opportuneRiposte,"dueling-riposte":duelingRiposte,"twin-riposte":twinRiposte,"perfect-clarity":perfectClarity,"avenging-bite":avengingBite,"vengeful-spite":vengefulSpite,"furious-vengeance":furiousVengeance,"cringe":cringe,"storm-retribution":stormRetribution,"courageous-opportunity":courageousOpportunity,"implements-interruption":implementsInterruption,"attack-of-opportunity":attackOfOpportunity,"reactive-strike":reactiveStrike,"fast-swallow":fastSwallow,"wicked-thorns":wickedThorns,"impossible-technique":impossibleTechnique,"rippling-spin":ripplingSpin,"guardians-deflection-fighter":guardiansDeflectionFighter,"guardians-deflection-swashbuckler":guardiansDeflectionSwashbuckler,"stand-still":standStill,"no-escape":noEscape,"verdistant-defense":verdistantDefense,"shield-warden-fighter":shieldWardenFighter,"shield-warden-champion":shieldWardenChampion,"eerie-flicker":eerieFlicker,"scars-of-steel":scarsOfSteel,"sense-the-unseen":senseTheUnseen,"shoving-sweep":shovingSweep,"intercept-attack":interceptAttack,"reflexive-courage":reflexiveCourage};
+export const referenceDetectors={"opportune-backstab":opportuneBackstab,"disarming-block":disarmingBlock,"convincing-illusion":convincingIllusion,"ring-bell":ringBell,"youre-next":youreNext,"mental-static":mentalStatic,"premonition-of-clarity":premonitionOfClarity,"grit-and-tenacity":gritAndTenacity,"emergency-targe":emergencyTarge,"schadenfreude":schadenfreude,"ferocity":ferocity,"orc-ferocity":orcFerocity,"entitys-resurgence":entitysResurgence,"final-spite":finalSpite,"cheat-death":cheatDeath,"cleave":cleave,"shield-block":shieldBlock,"banshee-cry":bansheeCry,"electric-counter":electricCounter,"all-in-my-head":allInMyHead,"unexpected-shift":unexpectedShift,"resounding-finale":resoundingFinale,"reverberate":reverberate,"verdant-presence":verdantPresence,"align-ki":alignKi,"align-qi":alignKi,"mage-hunter":mageHunter,"counter-thought":counterThought,"accompany":accompany,"spell-relay":spellRelay,"you-failed-to-account-for-this":youFailedToAccountForThis,"suspect-of-opportunity":suspectOfOpportunity,"foresee-danger":foreseeDanger,"mirror-shield":mirrorShield,"spiritual-guides":spiritualGuides,"squawk":squawk,"sacrifice-armor":sacrificeArmor,"reactive-transformation":reactiveTransformation,"amulets-abeyance":amuletsAbeyance,"retributive-strike":retributiveStrike,"denier-of-destruction":denierOfDestruction,"glimpse-of-redemption":glimpseOfRedemption,"flash-of-grandeur":flashOfGrandeur,"liberating-step":liberatingStep,"fake-out":fakeOut,"ruby-resurrection":rubyResurrection,"rapid-response":rapidResponse,"no":no,"wounded-rage":woundedRage,"negate-damage":negateDamage,"distracting-explosion":distractingExplosion,"embrace-the-pain":embraceThePain,"reactive-gnaw":reactiveGnaw,"retaliatory-cleansing":retaliatoryCleansing,"iron-command":ironCommand,"selfish-shield":selfishShield,"destructive-vengeance":destructiveVengeance,"nimble-dodge":nimbleDodge,"ectoplasmic-shield":ectoplasmicShield,"airy-step":airyStep,"farabellus-flip":farabellusFlip,"reactive-shield":reactiveShield,"pirouette":pirouette,"fiery-retort":fieryRetort,"knights-retaliation":knightsRetaliation,"tangle-of-battle":tangleOfBattle,"clever-gambit":cleverGambit,"opportune-riposte":opportuneRiposte,"dueling-riposte":duelingRiposte,"twin-riposte":twinRiposte,"perfect-clarity":perfectClarity,"avenging-bite":avengingBite,"vengeful-spite":vengefulSpite,"furious-vengeance":furiousVengeance,"cringe":cringe,"storm-retribution":stormRetribution,"courageous-opportunity":courageousOpportunity,"implements-interruption":implementsInterruption,"attack-of-opportunity":attackOfOpportunity,"reactive-strike":reactiveStrike,"fast-swallow":fastSwallow,"wicked-thorns":wickedThorns,"impossible-technique":impossibleTechnique,"rippling-spin":ripplingSpin,"guardians-deflection-fighter":guardiansDeflectionFighter,"guardians-deflection-swashbuckler":guardiansDeflectionSwashbuckler,"stand-still":standStill,"no-escape":noEscape,"everdistant-defense":everdistantDefense,"shield-warden":shieldWarden("shield-warden"),"shield-warden-fighter":shieldWarden("shield-warden-fighter"),"shield-warden-champion":shieldWarden("shield-warden-champion"),"eerie-flicker":eerieFlicker,"scars-of-steel":scarsOfSteel,"sense-the-unseen":senseTheUnseen,"shoving-sweep":shovingSweep,"intercept-attack":interceptAttack,"reflexive-courage":reflexiveCourage};

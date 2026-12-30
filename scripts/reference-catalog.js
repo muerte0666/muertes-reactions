@@ -616,8 +616,8 @@ export const referenceCatalog=[
     "origin": "PF2e Reaction Checker 1.4.3"
   },
   {
-    "id": "verdistant-defense",
-    "name": "Verdistant Defense",
+    "id": "shield-warden",
+    "name": "Shield Warden",
     "category": "feat",
     "detector": "reference",
     "origin": "PF2e Reaction Checker 1.4.3"
