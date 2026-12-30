@@ -79,6 +79,17 @@ test('an unused Nimble Dodge bonus goes away with its effect', async () => {
   noErrors();
 });
 
+test('a hero keeps the reaction while the GM looks through the eyes of a monster', async () => {
+  await table();
+  const hero = creature({name: 'Hero', pc: true, owner: player, items: [strike()]}), foe = creature({name: 'Orc', x: 1});
+  const combat = fight(hero, foe); await start(combat); await nextTurn(combat);
+  hero.object.isVisible = hero.object.visible = false;
+  await move(foe, 5, 0);
+  assert.deepEqual(offered(hero), ['reactive-strike']);
+  await use(prompts(hero)[0], {by: player});
+  assert.equal(await left(hero), 0);
+});
+
 test('a creature the GM has hidden is offered nothing', async () => {
   await table();
   const hero = creature({name: 'Hero', pc: true, x: 1}), foe = creature({name: 'Orc', hidden: true, items: [strike()]});

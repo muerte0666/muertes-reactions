@@ -20,7 +20,8 @@ export function promptsMuted(c,item){
 }
 export function cannotReact(c,item){
   const token=c?.token,doc=token?.document??token,object=doc?.object??token;
-  if(c?.hidden||doc?.hidden||object?.isVisible===false||object?.visible===false)return true;
+  // Not the token's isVisible: that is what this GM sees at the moment, through the token they control and on the level they view.
+  if(c?.hidden||doc?.hidden)return true;
   if(item&&deathReaction(c?.actor,{slug:slug(item)}))return false;
   return Boolean(c?.defeated||c?.isDefeated||
     doc?.isDead||object?.isDead||doc?.isDefeated||object?.isDefeated||
@@ -110,7 +111,7 @@ function effectDuration(seconds){
 }
 export async function consume(c,item,options={}){
   if(!activeGM())throw Error('The active GM must resolve reaction use.');
-  if(cannotReact(c,item))throw Error('Dead or unconscious creatures cannot react; hidden, non-visible, or defeated tokens cannot react either.');
+  if(cannotReact(c,item))throw Error('Dead or unconscious creatures cannot react; hidden or defeated tokens cannot react either.');
   if(slug(item)===SHARE_LIFE){
     const link=shareLifeLink(c.actor,undefined,options.shareLifeId);
     if(!link)throw Error('This Share Life link has expired or ended.');
@@ -267,7 +268,7 @@ export async function resolveRequest(message){
       await message.delete();
       return;
     }
-    if(cannotReact(c,item))throw Error('Dead or unconscious creatures cannot react; hidden, non-visible, or defeated tokens cannot react either.');
+    if(cannotReact(c,item))throw Error('Dead or unconscious creatures cannot react; hidden or defeated tokens cannot react either.');
     let dodge;
     if(slug(item)==='nimble-dodge'){
       if(items(c.actor).some(i=>slug(i)==='encumbered'))throw Error('Nimble Dodge requires you to be unencumbered.');
