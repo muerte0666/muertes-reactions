@@ -150,3 +150,21 @@ test('initiative reactions are offered when another GM starts the fight', async 
   }
   noErrors();
 });
+
+test('the turn of one fight does not end in another', async () => {
+  await table();
+  const snakes = () => reaction('biting-snakes', 'A creature ends its turn adjacent to you.');
+  const hero = creature({name: 'Hero', pc: true}), medusa = creature({name: 'Medusa', x: 1, items: [snakes()]});
+  const first = fight(hero, medusa); await start(first);
+  await first.delete(); await settle();
+  await start(fight(hero, medusa));
+  assert.deepEqual(offered(medusa), [], 'the hero ended no turn in the new fight');
+  await table();
+  const a = creature({name: 'Hero', pc: true}), b = creature({name: 'Medusa', x: 1, items: [snakes()]}), c = creature({name: 'Cleric', pc: true, x: 2}), d = creature({name: 'Ghoul', x: 9});
+  const here = fight(a, b), elsewhere = fight(c, d);
+  await start(here); await start(elsewhere); await nextTurn(elsewhere);
+  assert.deepEqual(offered(b), [], 'a turn of a fight on another scene');
+  await nextTurn(here);
+  assert.deepEqual(offered(b), ['biting-snakes']);
+  noErrors();
+});

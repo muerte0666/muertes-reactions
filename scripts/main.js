@@ -13,7 +13,11 @@ import {consume} from './state-service.js';
 import {requestShareLife} from './share-life.js';
 import {tokenMovementEvent} from './movement.js';
 const safe=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(error=>{console.error("Muerte's Reactions",error);ui.notifications.error(error.message);});
-let previousTurn=null;
+// The creature acting in each fight, so that its turn can end when the next one starts.
+const acting=new Map();
+const noteActing=combat=>acting.set(combat.id,{key:turnKey(combat),actor:combat.combatant?.actor,token:combat.combatant?.token});
+// Prompts are made for the fight this GM views; a turn in another one must not reach the creatures of this one.
+const turnEvent=async(combat,event)=>{if(combat===game.combat)await processEvent(event);};
 Hooks.once('init',()=>{
   // keyup is never delivered when the window loses focus while V is held, which left movement prompts suppressed.
   const releaseSkip=()=>{if(game.mrx)game.mrx.skipMovement=false;};
@@ -28,7 +32,7 @@ Hooks.once('ready',safe(async()=>{
   if(!game.mrx.enabled)return;
   await migrateReferenceSettings();
   await sweepPrompts();
-  if(activeGM()&&game.combat?.started)await serialize(async()=>{await initializeCombat(game.combat);await advanceTurn(game.combat);for(const c of game.combat.combatants)await syncIndicator(c);previousTurn={key:turnKey(game.combat),actor:game.combat.combatant?.actor,token:game.combat.combatant?.token};});
+  if(activeGM()&&game.combat?.started)await serialize(async()=>{await initializeCombat(game.combat);await advanceTurn(game.combat);for(const c of game.combat.combatants)await syncIndicator(c);noteActing(game.combat);});
   if(activeGM()){
     const name="Muerte's Reactions — Home";
     for(const [label,action,img] of [['Spend Reaction','spend','icons/svg/sword.svg'],['Restore Reaction','restore','icons/svg/regen.svg']]){
@@ -43,32 +47,33 @@ Hooks.once('ready',safe(async()=>{
 }));
 async function beginCombat(combat){
   await initializeCombat(combat);
-  for(const c of combat.combatants)if(c.actor)await processEvent({id:`initiative:${combat.id}:${c.id}`,kind:'initiative',actor:c.actor,token:c.token});
+  for(const c of combat.combatants)if(c.actor)await turnEvent(combat,{id:`initiative:${combat.id}:${c.id}`,kind:'initiative',actor:c.actor,token:c.token});
 }
 Hooks.on('combatStart',safe(combat=>serialize(async()=>{
   if(!activeGM()||!enabled())return;
   await beginCombat(combat);
   await advanceTurn(combat);
-  if(combat.combatant?.actor){await processEvent({id:`start:${turnKey(combat)}`,kind:'turn-start',actor:combat.combatant.actor,token:combat.combatant.token});previousTurn={key:turnKey(combat),actor:combat.combatant.actor,token:combat.combatant.token};}
+  if(combat.combatant?.actor){await turnEvent(combat,{id:`start:${turnKey(combat)}`,kind:'turn-start',actor:combat.combatant.actor,token:combat.combatant.token});noteActing(combat);}
 })));
 Hooks.on('updateCombat',safe((combat,change)=>serialize(async()=>{
   if(!activeGM()||!enabled()||!combat.started||!['turn','round'].some(k=>Object.hasOwn(change,k)))return;
   // combatStart runs only for the user who starts the fight, who may not be the active GM.
   if(!combat.flags?.[ID]?.epoch)await beginCombat(combat);
-  if(previousTurn&&previousTurn.key!==turnKey(combat))await processEvent({id:`end:${previousTurn.key}`,kind:'turn-end',actor:previousTurn.actor,token:previousTurn.token});
+  const previousTurn=acting.get(combat.id);
+  if(previousTurn&&previousTurn.key!==turnKey(combat))await turnEvent(combat,{id:`end:${previousTurn.key}`,kind:'turn-end',actor:previousTurn.actor,token:previousTurn.token});
   void sweepPrompts();
   if(previousTurn&&previousTurn.key!==turnKey(combat))await expireEatFire(combat,previousTurn);
   await endNimbleDodge(combat);
   const priorKey=lastAdvanced(combat);
   await advanceTurn(combat);
-  if(combat.combatant?.actor&&priorKey!==turnKey(combat))await processEvent({id:`start:${turnKey(combat)}`,kind:'turn-start',actor:combat.combatant.actor,token:combat.combatant.token});
-  previousTurn={key:turnKey(combat),actor:combat.combatant?.actor,token:combat.combatant?.token};
+  if(combat.combatant?.actor&&priorKey!==turnKey(combat))await turnEvent(combat,{id:`start:${turnKey(combat)}`,kind:'turn-start',actor:combat.combatant.actor,token:combat.combatant.token});
+  noteActing(combat);
 })));
 // Every client tracks whose turn it is, so a GM who becomes the active GM mid-combat (the previous one disconnected)
 // can still emit the turn-end event for the creature that was acting.
 Hooks.on('updateCombat',(combat,change)=>{
   if(activeGM()||!game.mrx?.enabled||!combat.started||!['turn','round'].some(k=>Object.hasOwn(change,k)))return;
-  previousTurn={key:turnKey(combat),actor:combat.combatant?.actor,token:combat.combatant?.token};
+  noteActing(combat);
 });
 Hooks.on('createCombatant',safe(c=>serialize(async()=>{if(activeGM()&&enabled()&&c.parent.started)await initializeCombat(c.parent);} )));
 Hooks.on('updateCombatant',safe((c,change)=>serialize(async()=>{
@@ -76,7 +81,7 @@ Hooks.on('updateCombatant',safe((c,change)=>serialize(async()=>{
   if(!activeGM()||!enabled()||!c.parent?.started||!Object.hasOwn(change,'initiative')||!c.actor)return;
   if(!stateOf(c).started&&!c.flags?.[ID]?.initiativeRolled){await c.setFlag(ID,'initiativeRolled',true);await initializeCombat(c.parent);}
 })));
-Hooks.on('deleteCombat',safe(combat=>serialize(async()=>{forgetCombat(combat);await clearIndicators(combat);if(activeGM())await endNimbleDodge(combat,true);await expireEatFire({combatants:combat.combatants,started:false});})));
+Hooks.on('deleteCombat',safe(combat=>serialize(async()=>{forgetCombat(combat);acting.delete(combat.id);await clearIndicators(combat);if(activeGM())await endNimbleDodge(combat,true);await expireEatFire({combatants:combat.combatants,started:false});})));
 // Removing a combatant (or its token) must not leave the availability effect on the actor.
 Hooks.on('deleteCombatant',safe(c=>serialize(()=>removeIndicator(c))));
 Hooks.on('createChatMessage',safe(message=>serialize(async()=>{
