@@ -43,16 +43,21 @@ export async function initializeCombat(combat){
 // creature whose turn it is still knows it.
 const advanced=new Map();
 export const lastAdvanced=combat=>advanced.get(combat?.id)??combat?.combatant?.flags?.[ID]?.state?.lastTurn;
-export const forgetCombat=combat=>advanced.delete(combat?.id);
+// Turns that began and were not worked on yet. By the time the queue gets to a turn, the fight can be one or more turns further.
+const begun=new Map();
+export const noteTurn=combat=>{if(combat?.combatant)begun.set(combat.id,[...(begun.get(combat.id)??[]),{id:combat.combatant.id,key:turnKey(combat)}]);};
+export const forgetCombat=combat=>{advanced.delete(combat?.id);begun.delete(combat?.id);};
 export async function advanceTurn(combat){
   if(!activeGM()||!enabled()||!combat.started)return;
-  if(advanced.get(combat.id)===turnKey(combat))return;
+  const passed=new Map((begun.get(combat.id)??[]).map(t=>[t.id,t.key]));begun.delete(combat.id);
+  if(advanced.get(combat.id)===turnKey(combat)&&!passed.size)return;
   await initializeCombat(combat);
   const key=turnKey(combat);
   for(const c of combat.combatants){
     if(!c.actor)continue;
     let state=stateOf(c);
     if(c.id===combat.combatant?.id)state=refreshTurn(state,c.actor,settings(),key);
+    else if(passed.has(c.id))state=refreshTurn(state,c.actor,settings(),passed.get(c.id));
     state=refreshEnemyTurn(state,c.actor,combat.combatant?.actor,key);
     if(JSON.stringify(c.flags?.[ID]?.state)!==JSON.stringify(state))await saveState(c,state);
   }

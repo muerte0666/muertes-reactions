@@ -3,7 +3,7 @@ import {manualReaction} from './manual.js';
 import {ID,VERSION,slug,traits,items,has,clone,escape} from './core.js';
 import {ReactionHome,ReactionManager,grantTemporary} from './apps.js';
 import {registerSettings,migrateReferenceSettings} from './settings.js';
-import {activeGM,enabled,requestUndo,serialize,initializeCombat,lastAdvanced,forgetCombat,advanceTurn,clearIndicators,removeIndicator,refreshIndicators,resolveRequest,requestUse,turnKey,stateOf,saveState,settings,syncIndicator} from './state-service.js';
+import {activeGM,enabled,requestUndo,serialize,initializeCombat,lastAdvanced,noteTurn,forgetCombat,advanceTurn,clearIndicators,removeIndicator,refreshIndicators,resolveRequest,requestUse,turnKey,stateOf,saveState,settings,syncIndicator} from './state-service.js';
 import {normalizeMessage,processEvent,queueEvent,targeted,noteNativeUse,exportDiagnostics,diagnostics,sweepPrompts} from './engine.js';
 import {actorReactions,profile} from './catalog.js';
 import {renderRecall} from './recall.js';
@@ -55,6 +55,10 @@ Hooks.on('combatStart',safe(combat=>serialize(async()=>{
   await advanceTurn(combat);
   if(combat.combatant?.actor){await turnEvent(combat,{id:`start:${turnKey(combat)}`,kind:'turn-start',actor:combat.combatant.actor,token:combat.combatant.token});noteActing(combat);}
 })));
+// Runs at once, before the queue: two quick presses of Next Turn must not hide the turn in between.
+Hooks.on('updateCombat',(combat,change)=>{
+  if(activeGM()&&enabled()&&combat.started&&['turn','round'].some(k=>Object.hasOwn(change,k)))noteTurn(combat);
+});
 Hooks.on('updateCombat',safe((combat,change)=>serialize(async()=>{
   if(!activeGM()||!enabled()||!combat.started||!['turn','round'].some(k=>Object.hasOwn(change,k)))return;
   // combatStart runs only for the user who starts the fight, who may not be the active GM.

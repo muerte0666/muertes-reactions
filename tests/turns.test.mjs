@@ -211,3 +211,17 @@ test('a reaction with a frequency in minutes comes back when they have passed', 
   assert.equal(await provoke(), undefined);
   noErrors();
 });
+
+test('Next Turn pressed twice in quick succession gives the skipped creature its reaction back', async () => {
+  await table({initialReactions: 'deny'});
+  const hero = creature({name: 'Hero', pc: true, items: [strike()]}), foe = creature({name: 'Orc', x: 1}), troll = creature({name: 'Troll', x: 2, items: [strike()]}), guard = creature({name: 'Guard', x: 3});
+  const combat = fight(foe, troll, guard, hero); await start(combat);
+  assert.equal(await left(troll), 0, 'no reaction before the first own turn');
+  for (const turn of [1, 2]) { combat.turn = turn; Hooks.callAll('updateCombat', combat, {turn}, {}); }
+  await settle(); await settle();
+  assert.equal(await left(troll), 1);
+  assert.equal(await left(guard), 1);
+  assert.equal(await left(hero), 0, 'not their turn yet');
+  assert.deepEqual(prompts(), []);
+  noErrors();
+});
