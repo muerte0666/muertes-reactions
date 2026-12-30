@@ -1,3 +1,10 @@
+## 14.1.1
+
+Thanks to Umek for contributing this change.
+
+- Share one reaction count with Muerte's Auras during an encounter. Needs a version of Auras that supports it; with any other version, each module counts for itself as before.
+- Leave a reaction to Auras when Auras offers it itself, so that only one card appears.
+
 ## 14.1.0
 
 Thanks to Umek for reviewing Reactions and contributing fixes and test coverage.
