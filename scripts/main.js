@@ -4,7 +4,7 @@ import {ID,VERSION,slug,traits,items,has,clone,escape} from './core.js';
 import {ReactionHome,ReactionManager,grantTemporary} from './apps.js';
 import {registerSettings,migrateReferenceSettings} from './settings.js';
 import {activeGM,enabled,requestUndo,serialize,initializeCombat,advanceTurn,clearIndicators,removeIndicator,refreshIndicators,resolveRequest,requestUse,turnKey,stateOf,saveState,settings,syncIndicator} from './state-service.js';
-import {normalizeMessage,processEvent,queueEvent,targeted,noteNativeUse,exportDiagnostics,diagnostics} from './engine.js';
+import {normalizeMessage,processEvent,queueEvent,targeted,noteNativeUse,exportDiagnostics,diagnostics,sweepPrompts} from './engine.js';
 import {actorReactions,profile} from './catalog.js';
 import {renderRecall} from './recall.js';
 import {findConflicts,resolveConflicts} from './conflicts.js';
@@ -25,6 +25,7 @@ Hooks.once('ready',safe(async()=>{
   if(findConflicts(game.modules).length){await resolveConflicts();return;}
   if(!game.mrx.enabled)return;
   await migrateReferenceSettings();
+  await sweepPrompts();
   if(activeGM()&&game.combat?.started)await serialize(async()=>{await initializeCombat(game.combat);await advanceTurn(game.combat);for(const c of game.combat.combatants)await syncIndicator(c);});
   if(activeGM()){
     const name="Muerte's Reactions — Home";
@@ -48,6 +49,7 @@ Hooks.on('combatStart',safe(combat=>serialize(async()=>{
 Hooks.on('updateCombat',safe((combat,change)=>serialize(async()=>{
   if(!activeGM()||!enabled()||!combat.started||!['turn','round'].some(k=>Object.hasOwn(change,k)))return;
   if(previousTurn&&previousTurn.key!==turnKey(combat))await processEvent({id:`end:${previousTurn.key}`,kind:'turn-end',actor:previousTurn.actor,token:previousTurn.token});
+  void sweepPrompts();
   if(previousTurn&&previousTurn.key!==turnKey(combat))await expireEatFire(combat,previousTurn);
   const priorKey=combat.flags?.[ID]?.lastAdvanced;
   await advanceTurn(combat);

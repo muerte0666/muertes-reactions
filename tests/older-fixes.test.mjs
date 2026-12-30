@@ -63,4 +63,20 @@ test('movement prompts come back when the window loses the focus while the skip 
   assert.equal(game.mrx.skipMovement, false);
 });
 
+test('a prompt whose time ran out during a reload is deleted, one with time left stays', async () => {
+  await table({promptTimeout: 60});
+  const hero = creature({name: 'Hero', pc: true, owner: player, items: [strike()]}), foe = creature({name: 'Orc', x: 1});
+  const combat = fight(foe, hero); await start(combat);
+  // The timer of the page is lost with the page.
+  const {setTimeout: timer} = globalThis, {now} = Date;
+  globalThis.setTimeout = (f, ms, ...a) => ms >= 60000 ? 0 : timer(f, ms, ...a);
+  try {
+    await move(foe, 5, 0); assert.equal(prompts(hero).length, 1);
+    await reload(); assert.equal(prompts(hero).length, 1);
+    Date.now = () => now() + 61000;
+    await reload(); assert.equal(prompts(hero).length, 0);
+  } finally { globalThis.setTimeout = timer; Date.now = now; }
+  noErrors();
+});
+
 const ending = () => reaction('last-word', 'Your turn ends.');

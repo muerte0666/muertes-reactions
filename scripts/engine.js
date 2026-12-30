@@ -15,6 +15,12 @@ export function trace(stage,event,details={}){
   diagnostics.push(row);if(diagnostics.length>2000)diagnostics.shift();
   console.debug("Muerte's Reactions",row);
 }
+// Remove prompts whose timeout has passed. The per-message timer is lost on reload, so this also runs from ready and turn changes.
+export async function sweepPrompts(){
+  if(!activeGM())return;
+  const now=Date.now();
+  for(const m of game.messages.contents.filter(m=>{const at=m.flags?.[ID]?.prompt?.expiresAt;return at>0&&at<=now;}))try{await m.delete();}catch(error){console.warn("Muerte's Reactions — prompt sweep",error);}
+}
 export function exportDiagnostics(){foundry.utils.saveDataToFile(JSON.stringify({version:game.modules?.get(ID)?.version,entries:diagnostics},null,2),'application/json','muertes-reactions-debug.json');}
 
 const promptScopes=new WeakMap();
@@ -164,7 +170,7 @@ export async function postPrompt({combatant:c,entries},event){
   entries=entries.filter((e,index,all)=>all.findIndex(other=>slug(other.item)===slug(e.item))===index);
   entries=entries.filter(e=>e.free?!cannotReact(c,e.item)&&!restriction(c.actor,reactionOf(e.item))&&frequencyAvailable(e.item,game.time.worldTime):available(c,e.item));
   if(!entries.length)return;
-  const card={combatId:combat.id,combatantId:c.id,eventId:event.id,turn:turnKey(combat),used:false,sourceUuid:event.token?.uuid??event.actor?.uuid,targetName:event.targetToken?.name??event.target?.name??event.token?.name??event.actor?.name??c.actor.name,targetUuid:event.targetToken?.uuid??event.target?.uuid??event.token?.uuid??event.actor?.uuid,entries:entries.map(e=>({itemId:e.item.id,free:Boolean(e.free),needTarget:Boolean(e.needTarget),...(e.shareLifeId&&{shareLifeId:e.shareLifeId})}))};
+  const card={combatId:combat.id,combatantId:c.id,eventId:event.id,turn:turnKey(combat),used:false,expiresAt:game.settings.get(ID,'promptTimeout')>0?Date.now()+game.settings.get(ID,'promptTimeout')*1000:0,sourceUuid:event.token?.uuid??event.actor?.uuid,targetName:event.targetToken?.name??event.target?.name??event.token?.name??event.actor?.name??c.actor.name,targetUuid:event.targetToken?.uuid??event.target?.uuid??event.token?.uuid??event.actor?.uuid,entries:entries.map(e=>({itemId:e.item.id,free:Boolean(e.free),needTarget:Boolean(e.needTarget),...(e.shareLifeId&&{shareLifeId:e.shareLifeId})}))};
   const content=`<section class="mrx-chat">${chatPill()}<header>Reaction — await player decision before proceeding</header><p>Target: <strong>${escape(card.targetName)}</strong></p>${entries.map((e,index)=>`<div class="mrx-choice"><a class="mrx-ability" data-uuid="${escape(e.item.uuid)}">${escape(e.item.name)}</a><button type="button" data-mrx-use="${index}">${e.free?'Use free action':'Use'}</button><button type="button" data-mrx-mute="${index}">${escape(game.i18n.localize('MRX.MutePrompts'))}</button><details><summary>Trigger</summary><p>${escape(profile(e.item).trigger||'Check the ability’s trigger.')}${profile(e.item).mythicCost?' Costs 1 Mythic Point.':''}</p></details></div>`).join('')}<button type="button" data-mrx-pass>Pass</button></section>`;
 
   let whisper=recipients(c.actor);
