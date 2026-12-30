@@ -56,7 +56,7 @@ export function withinTriggerRange(p,e,c){
   if(!aboutTarget&&e.kind==='move'&&/ends? (?:its|their) move/.test(t)){if(!e.endToken)return false;target=e.endToken;}
   if(range&&getEnemyDistance(source,target)>Number(range[1]))return false;
   if(/adjacent/.test(t)&&getEnemyDistance(source,target)>5)return false;
-  if(/\b(?:within|in) (?:your|their|its|the [a-z -]+\'s) reach/.test(t)&&!canReachEnemy(target,source,c.actor))return false;
+  if(/\b(?:within|in) (?:your|their|its|his|her|the [a-z -]+\'s) (?:melee )?reach|\bwithin reach(?! of (?!you))/.test(t)&&!canReachEnemy(target,source,c.actor))return false;
   return true;
 }
 function requirementsPass(requirements,event,owner){

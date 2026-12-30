@@ -49,11 +49,27 @@ export const youReceive = t => /\byou (?:would )?(?:become|gain|receive|get)\b|\
 // "An ally [within 30 feet] makes an attack": the ally is the one acting, not the one targeted.
 export const allyActs = t => /^(?:an?|any|another) (?:adjacent )?all(?:y|ied)(?: creature)?(?: within (?:\d+ (?:feet|ft)(?: of you)?|your (?:melee )?reach|its reach|range))? (?:critically )?(?:makes?|attempts?|uses?|attacks?|strikes?|casts?|rolls?|moves?|begins?|starts?|fails?|succeeds?|hits?|misses?)\b/.test(String(t).trim());
 
+// "you or an ally", "you or one of her allies"
+export const YOU_OR_ALLY = /\byou or (?:one of )?(?:(?:an?|your|their|his|her|its|another) )?(?:[a-z]+ )?all(?:y|ies)\b|\bally or you\b/;
+/**
+ * Whose roll a trigger is about: 'self', 'either' (you or an ally), 'ally', 'enemy' or 'creature'.
+ * "You fail a save" may stand anywhere; the other subjects open the sentence.
+ */
+export function rollSubject(text) {
+  const t = String(text).trim();
+  if (YOU_OR_ALLY.test(t)) return 'either';
+  if (/(?:^|[,;.] |\b(?:or|and|when|if|while) )you(?:['’]re| are| is)? (?:about to )?(?:would )?(?:critically )?(?:fail|attempt|roll|succeed|make|score)s?\b/.test(t)) return 'self';
+  if (/^(?:(?:an?|any) (?:[a-z-]+ (?:and [a-z-]+ )?)?all(?:y|ied)|one of (?:your|their|his|her|its) allies)\b/.test(t)) return 'ally';
+  if (/^(?:an?|any) (?:[a-z-]+ )?(?:enemy|foe|opponent)\b/.test(t)) return 'enemy';
+  return /^(?:an?|any|another) (?:[a-z-]+ ){0,3}(?:creature|demon|pc)\b/.test(t) ? 'creature' : 'self';
+}
+
 // Which degrees of success a trigger accepts. Handles "fails or critically fails", "fails, but doesn't critically fail",
 // "succeeds (but not critically) or fails" and a single required critical result.
 export function outcomeAllowed(text, outcome) {
   const t = String(text).replace(/hit points?/g, 'hp');
   const negated = /(?:does ?n't|doesn't|but not|\bnot)\s+critically\s+(\w+)/.exec(t)?.[1] ?? '';
+  if (/doe(?:sn['’]t|s not) get a critical success/.test(t)) return outcome !== 'criticalSuccess';
   const tn = t.replace(/\(?\s*(?:but )?(?:does ?n't|doesn't|not)\s+critically\s+\w+(?:\s+at)?\s*\)?/g, ' ');
   const critFail = /critical(?:ly)? (?:miss|fail)/.test(tn) && !/\bor critical(?:ly)? (?:miss|fail)|(?:fails?|misses?) (?:or|and) critical/.test(tn);
   const critSucc = /critical(?:ly)? (?:hit|succe)|critical strike/.test(tn) && !/\bor critical(?:ly)? (?:hit|succe)|(?:hits?|succeeds?) (?:or|and) critical/.test(tn);

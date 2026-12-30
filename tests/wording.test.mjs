@@ -30,3 +30,21 @@ test('wordings that worked before', async () => {
 test('Hit Points are not a hit', async () => {
   await check('siphon-life', 'A creature within 60 feet uses a healing effect that restores Hit Points', [], [s => attack(s.foe, s.me, s.claw), s => attack(s.ally, s.foe, s.friends)]);
 });
+
+test('the creature that makes the roll is the one the trigger names', async () => {
+  await check('tail-lash', 'A creature within reach of the drake\'s tail uses an action to Strike or attempt a skill check',
+    [s => skill(s.foe), s => attack(s.foe, s.ally, s.claw)], [s => skill(s.me), s => attack(s.me, s.foe, s.mine), s => attack(s.ally, s.foe, s.friends), async s => { await move(s.foe, 9, 0, 'step'); return skill(s.foe); }]);
+  await check('biggest-fan', 'An ally you can see critically succeeds at a skill check or attack roll', [s => skill(s.ally, 'criticalSuccess'), s => attack(s.ally, s.foe, s.friends, 'criticalSuccess')], [s => skill(s.ally), s => skill(s.foe, 'criticalSuccess')]);
+  await check('whammy', 'An enemy within 30 feet rolls a success on an attack roll, saving throw, or skill check', [s => skill(s.foe), s => save(s.foe, s.me, 'success'), s => attack(s.foe, s.me, s.claw)], [s => skill(s.foe, 'failure'), s => skill(s.me)]);
+  await check('savage', 'A creature Grabbed by the drake critically fails a skill check to Escape', [s => skill(s.foe, 'criticalFailure')], [s => skill(s.me, 'criticalFailure'), s => skill(s.foe, 'failure')]);
+  await check('upstage', 'An enemy attempts a skill check and doesn\'t get a critical success.', [s => skill(s.foe), s => skill(s.foe, 'failure')], [s => skill(s.foe, 'criticalSuccess')], {pc: true});
+  await check('patronize-the-arts', 'An ally within 30 feet of you critically succeeds at an attack roll or skill check.', [s => skill(s.ally, 'criticalSuccess')], [s => skill(s.me, 'criticalSuccess')], {pc: true});
+  await check('internal-dialogue', 'You fail a skill check.', [s => skill(s.me, 'failure')], [s => skill(s.me), s => skill(s.foe, 'failure')], {pc: true});
+});
+
+test('the saving throw of an ally, an enemy or either of two', async () => {
+  await check('such-a-disgrace', 'An ally within 30 feet fails a Will saving throw against a mental effect.', [s => save(s.ally, s.foe)], [s => save(s.me, s.foe), s => save(s.foe, s.me), s => save(s.ally, s.foe, 'success')], {pc: true});
+  await check('no-need-to-worry', 'You or an ally within 60 feet attempts a saving throw against an auditory effect.', [s => save(s.ally, s.foe), s => save(s.me, s.foe)], [s => save(s.foe, s.me)], {pc: true});
+  await check('command-confusion', 'A creature fails its save against a spell cast by you', [s => save(s.foe, s.me)], [s => save(s.me, s.foe)]);
+  await check('stonewall', 'An enemy or hazard\'s effect hits you or you fail a Fortitude save against one.', [s => save(s.me, s.foe, 'failure', 'fortitude')], [s => save(s.foe, s.me, 'failure', 'fortitude')], {pc: true});
+});

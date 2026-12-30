@@ -5,7 +5,7 @@ const officialCatalog=[...officialBase,...extraCatalog.filter(r=>!officialBase.s
 import {referenceCatalog} from './reference-catalog.js';
 import {aonCatalog} from './aon-catalog.js';
 import {ID,slug,traits,items,enemies,allied} from './core.js';
-import {ALLY,allyActs,attackSubject,auraRadius,normalizeTrigger,conditionsIn,isConditionTrigger,youReceive,youCauseZero,youActs,outcomeAllowed} from './trigger-text.js';
+import {ALLY,allyActs,attackSubject,auraRadius,normalizeTrigger,conditionsIn,isConditionTrigger,youReceive,youCauseZero,youActs,outcomeAllowed,YOU_OR_ALLY,rollSubject} from './trigger-text.js';
 import {SHARE_LIFE,shareLifeLink} from './share-life.js';
 export {referenceCatalog,officialCatalog,aonCatalog};
 // Catalogs are static; resolve them once instead of scanning thousands of rows
@@ -57,7 +57,6 @@ export function triggerFamily(trigger, id = '') {
   if (/attack|strike|\bhits?\b(?! points?)|targets you/.test(t)) return 'attack';
   return 'review';
 }
-const YOU_OR_ALLY = /\byou or (?:an?|your|another) (?:[a-z]+ )?ally\b|\bally or you\b/;
 export function triggerMatches(p, event, owner, distance = () => Infinity) {
   const text = triggerText(p), t = text.toLowerCase().replace(/’/g, "'"), family = triggerFamily(text, p.id);
   if (triggerRejection(p, event, owner)) return false;
@@ -91,17 +90,22 @@ export function triggerMatches(p, event, owner, distance = () => Infinity) {
     return mentioned.length > 0 && mentioned.includes(event.condition) && (!/within (\d+) feet/.test(t) || distance(event.actor) <= Number(/within (\d+) feet/.exec(t)[1]));
   }
   if (family === 'zero-hp') return (event.kind === 'zero-hp' || event.zeroHP) && (youCauseZero(t) ? self && !targeted && enemies(owner, event.target) : /\byou\b/.test(t) ? targeted || (self && !event.target) : mentionsAlly || /companion/.test(t) ? allied(owner, event.target ?? event.actor) && !targeted : enemy);
-  if (family === 'own-skill-failure') return event.kind === 'skill' && self && ['failure', 'criticalFailure'].includes(event.outcome);
-  if (family === 'skill') return event.kind === 'skill' && (mentionsAlly || /another creature/.test(t) ? ally : /enemy/.test(t) ? enemy : self);
+  const subject = rollSubject(t), rolls = subject === 'either' ? self || ally : subject === 'ally' ? ally : subject === 'self' ? self : subject === 'enemy' ? enemy : !self;
+  if (family === 'own-skill-failure' || family === 'skill') {
+    // "an attack roll, skill check, or saving throw", "to Strike or attempt a skill check"
+    const kinds = ['skill', ...(/attack roll|\bstrikes?\b/.test(t) ? ['attack'] : []), ...(/saving throw/.test(t) ? ['save'] : [])];
+    if (!kinds.includes(event.kind) || !(subject === 'creature' ? /^another creature/.test(t) ? ally : enemy : rolls)) return false;
+    return family === 'skill' ? outcomeAllowed(t, event.outcome) : ['failure', 'criticalFailure'].includes(event.outcome);
+  }
   if (family === 'save') {
     if (event.kind !== 'save') return false;
     if (/your (?:animal )?companion|your pet/.test(t)) return Boolean(event.actor?.flags?.[ID]?.config?.companionOf === owner.uuid) && ['failure', 'criticalFailure'].includes(event.outcome);
-    if (/\byou\b|your .*save/.test(t) && !self) return false;
+    if (!rolls) return false;
     if (!outcomeAllowed(t, event.outcome)) return false;
     if (/spell/.test(t) && event.item?.type !== 'spell' && !event.traits?.includes('spell')) return false;
     // "fails its save against your <name> aura": only creatures inside the owner's aura.
     if (/\baura\b/.test(t) && !self && !(distance(event.actor) <= auraRadius(owner))) return false;
-    return self || /creature|ally|enemy/.test(t) && Boolean(event.actor);
+    return Boolean(event.actor);
   }
   if (family === 'own-spell') return event.kind === 'spell' && self;
   if (family === 'spell') return event.kind === 'spell' && (mentionsAlly ? ally : enemy);
@@ -203,7 +207,7 @@ export function triggerRejection(p,event,owner){
     if(saves.length&&!saves.includes(event.saveType))return 'Requires the named saving throw';
   }
   if(/\byou(?: are| were|'re| would be| is) (?:the target|targeted|hit|critically hit)|\b(?:hits?|strikes?) you\b/.test(t)&&event.kind==='attack'&&!targeted)return 'Requires the reacting creature to be the target';
-  if(/\byou (?:make|attempt|miss|hit|fail|succeed|critically (?:hit|miss|fail|succeed))\b/.test(t)&&!/(?:or|and) (?:an? |your )?(?:ally|creature)/.test(t)&&['attack','save','skill'].includes(event.kind)&&!self)return 'Requires the reacting creature to make the roll';
+  if(/\byou (?:make|attempt|miss|hit|fail|succeed|critically (?:hit|miss|fail|succeed))\b/.test(t)&&!/(?:or|and) (?:an? |your )?(?:ally|creature)/.test(t)&&!YOU_OR_ALLY.test(t)&&['attack','save','skill'].includes(event.kind)&&!self)return 'Requires the reacting creature to make the roll';
   // Creature abilities often refer to their owner by species name or pronoun.
   if(/\b(?:hits?|strikes?) (?:it|the [a-z -]+) with\b/.test(t)&&event.kind==='attack'&&!targeted)return 'Requires the reacting creature to be the target';
   // Reference detectors must honor the same subject and event constraints as generic rules.
