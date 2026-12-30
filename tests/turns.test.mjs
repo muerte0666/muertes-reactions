@@ -57,6 +57,28 @@ test('an answer to the Nimble Dodge question from an earlier turn offers nothing
   assert.deepEqual(offered(rogue), []);
 });
 
+test('an unused Nimble Dodge bonus goes away with its effect', async () => {
+  await table();
+  const rogue = creature({name: 'Rogue', pc: true, owner: player, items: [dodge()]}), foe = creature({name: 'Orc', x: 1});
+  const combat = fight(rogue, foe); await start(combat); await nextTurn(combat);
+  const toggle = () => rogue.actor.flags.pf2e.rollOptions.ac['nimble-dodge'], effect = () => rogue.actor.items.find(i => i.flags[ID]?.nimbleDodge);
+  const spend = async () => { Hooks.callAll('targetToken', gm, rogue.object, true); await settle(); await use(prompts(rogue).at(-1), {by: player}); };
+  await spend();
+  assert.equal(toggle(), true);
+  await effect().delete(); await settle();
+  assert.equal(toggle(), false, 'pf2e or the GM removed the effect');
+  await nextTurn(combat); await nextTurn(combat); await spend();
+  // pf2e only marks the effect as expired when "remove expired effects" is off.
+  effect().isExpired = true;
+  await nextTurn(combat);
+  assert.equal(effect(), undefined);
+  assert.equal(toggle(), false);
+  await nextTurn(combat); await spend();
+  await combat.delete(); await settle();
+  assert.equal(toggle(), false, 'the fight ended before the attack');
+  noErrors();
+});
+
 test('a creature the GM has hidden is offered nothing', async () => {
   await table();
   const hero = creature({name: 'Hero', pc: true, x: 1}), foe = creature({name: 'Orc', hidden: true, items: [strike()]});

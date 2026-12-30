@@ -53,6 +53,7 @@ Hooks.on('updateCombat',safe((combat,change)=>serialize(async()=>{
   if(previousTurn&&previousTurn.key!==turnKey(combat))await processEvent({id:`end:${previousTurn.key}`,kind:'turn-end',actor:previousTurn.actor,token:previousTurn.token});
   void sweepPrompts();
   if(previousTurn&&previousTurn.key!==turnKey(combat))await expireEatFire(combat,previousTurn);
+  await endNimbleDodge(combat);
   const priorKey=lastAdvanced(combat);
   await advanceTurn(combat);
   if(combat.combatant?.actor&&priorKey!==turnKey(combat))await processEvent({id:`start:${turnKey(combat)}`,kind:'turn-start',actor:combat.combatant.actor,token:combat.combatant.token});
@@ -70,7 +71,7 @@ Hooks.on('updateCombatant',safe((c,change)=>serialize(async()=>{
   if(!activeGM()||!enabled()||!c.parent?.started||!Object.hasOwn(change,'initiative')||!c.actor)return;
   if(!stateOf(c).started&&!c.flags?.[ID]?.initiativeRolled){await c.setFlag(ID,'initiativeRolled',true);await initializeCombat(c.parent);}
 })));
-Hooks.on('deleteCombat',safe(combat=>serialize(async()=>{forgetCombat(combat);await clearIndicators(combat);await expireEatFire({combatants:combat.combatants,started:false});})));
+Hooks.on('deleteCombat',safe(combat=>serialize(async()=>{forgetCombat(combat);await clearIndicators(combat);if(activeGM())await endNimbleDodge(combat,true);await expireEatFire({combatants:combat.combatants,started:false});})));
 // Removing a combatant (or its token) must not leave the availability effect on the actor.
 Hooks.on('deleteCombatant',safe(c=>serialize(()=>removeIndicator(c))));
 Hooks.on('createChatMessage',safe(message=>serialize(async()=>{
@@ -97,8 +98,13 @@ async function clearNimbleDodge(event){
   for(const effect of items(event.target)){
     const flags=effect.flags?.[ID];
     if(flags?.nimbleDodge&&(!flags.targetUuid||flags.targetUuid===event.targetToken?.uuid)&&
-      (!flags.activatedAt||!event.message?.timestamp||event.message.timestamp>=flags.activatedAt)){await effect.delete();await event.target.update({'flags.pf2e.rollOptions.ac.nimble-dodge':false});}
+      (!flags.activatedAt||!event.message?.timestamp||event.message.timestamp>=flags.activatedAt))await effect.delete();
   }
+}
+// The attack may never come: the effect then ends with its duration or with the fight. deleteItem switches the AC option off.
+async function endNimbleDodge(combat,every=false){
+  for(const c of combat.combatants)for(const effect of items(c.actor))
+    if(effect.flags?.[ID]?.nimbleDodge&&(every||effect.isExpired))await effect.delete();
 }
 Hooks.on('renderChatMessageHTML',(message,html)=>{
   const root=html instanceof HTMLElement?html:html?.[0];if(!root)return;
@@ -195,4 +201,5 @@ Hooks.on('chatMessage',(chatData,message)=>{
 });
 
 Hooks.on('deleteItem',safe(async item=>{if(activeGM()&&enabled()&&item.actor&&item.type==='effect'&&item.flags?.[ID]?.eatFire)await endEatFire(item.actor);}));
+Hooks.on('deleteItem',safe(async item=>{if(activeGM()&&item.actor&&item.flags?.[ID]?.nimbleDodge)await item.actor.update({'flags.pf2e.rollOptions.ac.nimble-dodge':false});}));
 Hooks.on('updateWorldTime',safe(async()=>{if(!activeGM()||!enabled()||game.combat?.started)return;for(const actor of game.actors??[])if(items(actor).some(i=>i.flags?.[ID]?.eatFire?.at<=game.time.worldTime))await endEatFire(actor);}));
