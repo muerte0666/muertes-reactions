@@ -2,6 +2,8 @@
 // Apache-2.0; modified for Muerte's Reactions. See THIRD-PARTY-NOTICES.md.
 import {damageTypesOf,calculateDegreeOfSuccess,hasEffect,heldItems,messageType,failureMessageOutcome,criticalFailureMessageOutcome,successMessageOutcome,criticalSuccessMessageOutcome,anyFailureMessageOutcome,anySuccessMessageOutcome,hasOption,actorActionBySource,actorSpellBySource,actorFeatBySource,canReachEnemy,passesReach,adjacentEnemy,getEnemyDistance,nonReach,actorHeldWeapon,hasReachWeapon,isTargetCharacter,isActorCharacter,isNPC,_uuid,hasReaction,characterWithReaction,npcWithReaction,alliesWithReaction,foesWithReaction,hasCondition,hasEffectBySource,hasEffectStart,actorAction,actorSpell,actorFeat,actorFeats,postTargetInChatTemplate,postInChatTemplate,hasLoadedFirearmOrCrossbow,spellWithTrait,messageWithTrait,messageWithAnyTrait,hasExploitVulnerabilityEffect} from "./detector-context.js";
 import {allied,enemies} from "./core.js";
+/** Feats can widen the aura. A creature without one, as many monsters, reacts within the usual 15 feet. */
+const championRadius = c => c.token?.auras?.get?.("champions-aura")?.radius || 15;
 /** A saving throw against something that comes from an enemy. An unknown source counts, the player can still pass. */
 async function againstEnemy(message) {
     const origin = message?.flags?.pf2e?.origin;
@@ -129,7 +131,7 @@ async function retributiveStrike(message) {
             (isTargetCharacter(message) ? characterWithReaction() : npcWithReaction())
             .filter(a=>a.actor?.uuid !== message.target?.actor?.uuid)
             .forEach(cc => {
-                if (getEnemyDistance(message.target?.token, cc.token) <= 15 && getEnemyDistance(message.token, cc.token) <= 15) {
+                if (getEnemyDistance(message.target?.token, cc.token) <= championRadius(cc) && getEnemyDistance(message.token, cc.token) <= championRadius(cc)) {
                     const retributivestrike = actorAction(cc.actor, "retributive-strike");
                     if (retributivestrike) {
                         postTargetInChatTemplate(_uuid(retributivestrike), cc);
@@ -165,13 +167,7 @@ async function glimpseOfRedemption(message) {
             (isTargetCharacter(message) ? characterWithReaction() : npcWithReaction())
                 .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                 .forEach(cc => {
-                    let radius = 15;
-                    if (foundry.utils.isNewerVersion(game.version, 12)) {
-                        radius = cc.token.auras.get("champions-aura")?.radius
-                    }
-                    if (!radius) {
-                        return
-                    }
+                    const radius = championRadius(cc);
                     if (getEnemyDistance(message.target?.token, cc.token) <= radius && getEnemyDistance(message.token, cc.token) <= radius) {
                         const gor = actorAction(cc.actor, "glimpse-of-redemption");
                         if (gor) {
@@ -190,13 +186,7 @@ async function flashOfGrandeur(message) {
             (isTargetCharacter(message) ? characterWithReaction() : npcWithReaction())
                 .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                 .forEach(cc => {
-                    let radius = 15;
-                    if (foundry.utils.isNewerVersion(game.version, 12)) {
-                        radius = cc.token.auras.get("champions-aura")?.radius
-                    }
-                    if (!radius) {
-                        return
-                    }
+                    const radius = championRadius(cc);
                     if (getEnemyDistance(message.target?.token, cc.token) <= radius && getEnemyDistance(message.token, cc.token) <= radius) {
                         const gor = actorAction(cc.actor, "flash-of-grandeur");
                         if (gor) {
@@ -215,7 +205,7 @@ async function liberatingStep(message) {
             (isTargetCharacter(message) ? characterWithReaction() : npcWithReaction())
                 .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                 .forEach(cc => {
-                    if (getEnemyDistance(message.target?.token, cc.token) <= 15 && getEnemyDistance(message.token, cc.token) <= 15) {
+                    if (getEnemyDistance(message.target?.token, cc.token) <= championRadius(cc) && getEnemyDistance(message.token, cc.token) <= championRadius(cc)) {
                         const liberatingstep = actorAction(cc.actor, "liberating-step");
                         if (liberatingstep) {
                             postTargetInChatTemplate(_uuid(liberatingstep), cc);
@@ -229,7 +219,7 @@ async function liberatingStep(message) {
                 .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                 .forEach(cc => {
                     if (message?.flags?.pf2e?.context?.options.find(bb => bb === "action:grapple")) {
-                        if (getEnemyDistance(message.target?.token, cc.token) <= 15 && getEnemyDistance(message.token, cc.token) <= 15) {
+                        if (getEnemyDistance(message.target?.token, cc.token) <= championRadius(cc) && getEnemyDistance(message.token, cc.token) <= championRadius(cc)) {
                             const liberating_step = actorAction(cc.actor, "liberating-step");
                             if (liberating_step) {
                                 postTargetInChatTemplate(_uuid(liberating_step), cc);
@@ -273,13 +263,7 @@ async function reactiveGnaw(message) {
 async function ironCommand(message) {
     if (messageType(message, 'damage-roll')) {
         if (hasReaction(message?.target?.token?.combatant)) {
-            let radius = 15;
-            if (foundry.utils.isNewerVersion(game.version, 12)) {
-                radius = message?.target?.token.auras.get("champions-aura")?.radius
-            }
-            if (!radius) {
-                return
-            }
+            const radius = championRadius(message.target.token.combatant);
 
             if (!(getEnemyDistance(message?.target?.token, message.token) <= radius)) {return}
 
@@ -294,13 +278,7 @@ async function ironCommand(message) {
 async function selfishShield(message) {
     if (messageType(message, 'damage-roll')) {
         if (hasReaction(message?.target?.token?.combatant)) {
-            let radius = 15;
-            if (foundry.utils.isNewerVersion(game.version, 12)) {
-                radius = message?.target?.token.auras.get("champions-aura")?.radius
-            }
-            if (!radius) {
-                return
-            }
+            const radius = championRadius(message.target.token.combatant);
 
             if (!(getEnemyDistance(message?.target?.token, message.token) <= radius)) {return}
 
@@ -315,13 +293,7 @@ async function selfishShield(message) {
 async function destructiveVengeance(message) {
     if (messageType(message, 'damage-roll')) {
         if (hasReaction(message?.target?.token?.combatant)) {
-            let radius = 15;
-            if (foundry.utils.isNewerVersion(game.version, 12)) {
-                radius = message?.target?.token.auras.get("champions-aura")?.radius
-            }
-            if (!radius) {
-                return
-            }
+            const radius = championRadius(message.target.token.combatant);
 
             if (!(getEnemyDistance(message?.target?.token, message.token) <= radius)) {return}
 

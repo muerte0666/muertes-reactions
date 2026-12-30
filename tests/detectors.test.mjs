@@ -179,3 +179,16 @@ test('old homebrew reactions are found and wait for review, they are not switche
   try { await migrateReferenceSettings(); } finally { game.settings.storage = storage; }
   assert.deepEqual(settings.packScan.legacyHomebrew, old); assert.equal(settings.homebrew, undefined);
 });
+
+test('champion reactions use the aura of the champion, or 15 feet without one', async () => {
+  for (const slug of ['retributive-strike', 'liberating-step', 'glimpse-of-redemption', 'flash-of-grandeur', 'iron-command', 'selfish-shield', 'destructive-vengeance']) {
+    const onAlly = !['iron-command', 'selfish-shield', 'destructive-vengeance'].includes(slug);
+    for (const [auras, distance, expected] of [[[], 3, true], [[], 5, false], [[{slug: 'champions-aura', radius: 15}], 5, false], [[{slug: 'champions-aura', radius: 30}], 5, true]]) {
+      const s = await scene(reaction(slug, onAlly ? 'An enemy damages your ally, and both are in your champion\'s aura' : 'An enemy in your champion\'s aura damages you'), {auras});
+      s.foe.x = distance * 100;
+      await damage(s.foe, onAlly ? s.ally : s.me, s.claw);
+      assert.deepEqual(offered(s.me), expected ? [slug] : [], `${slug}, aura ${auras[0]?.radius ?? 'missing'}, foe at ${distance * 5} feet`);
+    }
+  }
+  noErrors();
+});
