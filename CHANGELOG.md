@@ -1,3 +1,25 @@
+## 14.1.0
+
+Thanks to Umek for reviewing Reactions and contributing fixes and test coverage.
+
+- Read the triggers of monsters, which name themselves instead of saying "you", and many more wordings. Check every alternative of a trigger, whose roll it is, and who is attacked.
+- Offer monsters the reactions that characters have as feats, such as Orc Ferocity, Reactive Shield, Stand Still, and Opportune Backstab. Tell two monsters of one kind apart.
+- See the damage type of spells in Shield Block and similar reactions, and correct several detectors that stopped with an error.
+- Use the champion's aura for every champion reaction, or 15 feet without one. Offer Stand Still and similar reactions when a creature passes through the reach.
+- Offer Ferocity and similar reactions at 0 Hit Points, including to defeated combatants. Allow purely mental reactions while paralyzed.
+- Store limited uses so that a reaction such as "once per day" is not offered again after use. Offer reactions with a limit in minutes or hours again when the time has passed.
+- Keep the same turn when combatants are added, removed, or rerolled. Refresh the reaction of a creature whose turn is skipped quickly. Keep the turns of two encounters apart.
+- Show the optional ability card to GMs only, and do not count it as a second use.
+- Hide the names of creatures that players do not know. Send prompts caused by a hidden token to GMs only.
+- Ask the Nimble Dodge question without blocking other reactions, and end the bonus when its effect ends.
+- Offer reactions to the start of an encounter and the end of a turn after a reload or with a second GM.
+- Remove expired prompts after a reload, disable the buttons of old prompts, and remove the reaction marker of creatures that leave the encounter.
+- Offer free actions without spending a reaction. Do not offer two-action activities as reactions.
+- Leave Amulet's Abeyance to PF2e Exploit Vulnerability when that module offers it, and spend one reaction when it protects two allies.
+- Find the settings and homebrew reactions of PF2e Reaction Checker when importing. Restore the saved "Before first turn" choice in Actor Settings.
+- Add twelve reactions to the Library, and use the skills PF2e lists for a creature in the Recall Knowledge helper.
+- Stop writing to the encounter on every turn, build trigger patterns once, and show at most 300 Library rows at a time.
+
 ## 14.0.19 - 2026-12-17
 
 - Keep Use, Pass, and Mute results on the original reaction prompt, including the GM Undo button for tracked spending. Remove the completed prompt's decision controls.

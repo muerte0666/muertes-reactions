@@ -1,6 +1,6 @@
 # Muerte's Reactions
 
-**Current release 14.0.19** · [Module profile](https://www.muertesrpg.com/foundry/modules/muertes-reactions)
+**Current release 14.1.0** · [Module profile](https://www.muertesrpg.com/foundry/modules/muertes-reactions)
 
 Track PF2e reaction opportunities, general and restricted reaction pools, and GM/player prompts. Requires Foundry VTT v14. Requires Foundry VTT 14.360+ and PF2e 8.1.2+.
 
@@ -12,7 +12,7 @@ In Foundry Setup, open **Add-on Modules → Install Module** and paste this publ
 https://raw.githubusercontent.com/muerte0666/muertes-reactions/main/manifest.json
 ```
 
-Enable the module under **Manage Modules**. Use Foundry's package update control for manifest installs. For a manual install, get the [release ZIP](https://github.com/muerte0666/muertes-reactions/releases/download/v14.0.19/muertes-reactions-14.0.19.zip).
+Enable the module under **Manage Modules**. Use Foundry's package update control for manifest installs. For a manual install, get the [release ZIP](https://github.com/muerte0666/muertes-reactions/releases/download/v14.1.0/muertes-reactions-14.1.0.zip).
 
 ## At the table
 
