@@ -1,6 +1,6 @@
 // Trigger detectors adapted from PF2e Reaction Checker 1.4.3 by Reyzor.
 // Apache-2.0; modified for Muerte's Reactions. See THIRD-PARTY-NOTICES.md.
-import {damageTypesOf,calculateDegreeOfSuccess,hasEffect,heldItems,messageType,failureMessageOutcome,criticalFailureMessageOutcome,successMessageOutcome,criticalSuccessMessageOutcome,anyFailureMessageOutcome,anySuccessMessageOutcome,hasOption,actorActionBySource,actorSpellBySource,actorFeatBySource,canReachEnemy,adjacentEnemy,getEnemyDistance,nonReach,actorHeldWeapon,hasReachWeapon,isTargetCharacter,isActorCharacter,isNPC,_uuid,hasReaction,characterWithReaction,npcWithReaction,alliesWithReaction,foesWithReaction,hasCondition,hasEffectBySource,hasEffectStart,actorAction,actorSpell,actorFeat,actorFeats,postTargetInChatTemplate,postInChatTemplate,hasLoadedFirearmOrCrossbow,spellWithTrait,messageWithTrait,messageWithAnyTrait,hasExploitVulnerabilityEffect} from "./detector-context.js";
+import {damageTypesOf,calculateDegreeOfSuccess,hasEffect,heldItems,messageType,failureMessageOutcome,criticalFailureMessageOutcome,successMessageOutcome,criticalSuccessMessageOutcome,anyFailureMessageOutcome,anySuccessMessageOutcome,hasOption,actorActionBySource,actorSpellBySource,actorFeatBySource,canReachEnemy,passesReach,adjacentEnemy,getEnemyDistance,nonReach,actorHeldWeapon,hasReachWeapon,isTargetCharacter,isActorCharacter,isNPC,_uuid,hasReaction,characterWithReaction,npcWithReaction,alliesWithReaction,foesWithReaction,hasCondition,hasEffectBySource,hasEffectStart,actorAction,actorSpell,actorFeat,actorFeats,postTargetInChatTemplate,postInChatTemplate,hasLoadedFirearmOrCrossbow,spellWithTrait,messageWithTrait,messageWithAnyTrait,hasExploitVulnerabilityEffect} from "./detector-context.js";
 import {enemies} from "./core.js";
 async function youreNext(message) {
  if(!message.flags?.pf2e?.appliedDamage||message.flags.pf2e.appliedDamage.isHealing||message.actor?.system?.attributes?.hp?.value!==0)return;
@@ -347,8 +347,8 @@ function implementsInterruption(message) {
                 const implements_interruption = actorAction(cc.actor, "implements-interruption");
                 if (implements_interruption) {
                     if (hasExploitVulnerabilityEffect(message.actor, cc.actor)) {
-                        if (canReachEnemy(message.token, cc.token, cc.actor)
-                            || (getEnemyDistance(message.token, cc.token) <= 10 && actorHeldWeapon(cc.actor).filter(a => a?.item?.isRanged).length >= 1)
+                        if (passesReach(message, cc)
+                            || ((message.movementPath ?? [message.token]).some(position => getEnemyDistance(position, cc.token) <= 10) && actorHeldWeapon(cc.actor).filter(a => a?.item?.isRanged).length >= 1)
                         ) {
                             postInChatTemplate(_uuid(implements_interruption), cc);
                         }
@@ -1150,7 +1150,7 @@ function courageousOpportunity(message) {
         || (messageType(message, 'attack-roll') && (message?.item?.isRanged===true || hasOption(message,"item:ranged") || message?.flags?.pf2e?.context?.domains?.includes("ranged-attack-roll")))
     ) {
         characterWithReaction()
-            .filter(cc => canReachEnemy(message.token, cc.token, cc.actor))
+            .filter(cc => passesReach(message, cc))
             .filter(a => hasEffect(a.actor, "spell-effect-inspire-courage"))
             .forEach(cc => {
                 const courageous_opportunity = actorFeat(cc.actor, "courageous-opportunity");
@@ -1177,7 +1177,7 @@ function attackOfOpportunity(message) {
                             specificWeapon = match[2]
                         }
                     }
-                    if ((message.movementPath ?? [message.token]).some(position => canReachEnemy(position, cc.token, cc.actor, specificWeapon))) {
+                    if (passesReach(message, cc, specificWeapon)) {
                         postInChatTemplate(_uuid(aoo), cc, "attack-of-opportunity");
                     }
                 }
@@ -1201,7 +1201,7 @@ function reactiveStrike(message) {
                             specificWeapon = match[1]
                         }
                     }
-                    if ((message.movementPath ?? [message.token]).some(position => canReachEnemy(position, cc.token, cc.actor, specificWeapon))) {
+                    if (passesReach(message, cc, specificWeapon)) {
                         postInChatTemplate(_uuid(aoo), cc, "reactive-strike");
                     }
                 }
@@ -1350,7 +1350,7 @@ function standStill(message) {
         foesWithReaction(message.actor)
             .forEach(cc => {
                 const stand_still = actorFeat(cc.actor, "stand-still");
-                if (stand_still && canReachEnemy(message?.token, cc.token, cc.actor)) {
+                if (stand_still && passesReach(message, cc)) {
                     postInChatTemplate(_uuid(stand_still), cc);
                 }
             });
@@ -1451,7 +1451,7 @@ function shovingSweep(message) {
                             specificWeapon = match[2]
                         }
                     }
-                    if (canReachEnemy(message.token, cc.token, cc.actor, specificWeapon)) {
+                    if (passesReach(message, cc, specificWeapon)) {
                         postInChatTemplate(_uuid(aoo), cc, "shoving-sweep");
                     }
                 }
@@ -1483,7 +1483,7 @@ function reflexiveCourage(message) {
         characterWithReaction()
             .filter(c=>c?.actor)
             .filter(c=>hasEffect(c.actor, "spell-effect-courageous-anthem"))
-            .filter(c=>canReachEnemy(message.token, c.token, c.actor))
+            .filter(c=>passesReach(message, c))
             .forEach(cc => {
                 const rc = actorFeat(cc.actor, "reflexive-courage");
                 if (rc) {

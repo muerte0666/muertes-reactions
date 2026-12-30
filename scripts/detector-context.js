@@ -72,6 +72,8 @@ export function canReachEnemy(target,source,actor,weapon){
   }
   return getEnemyDistance(target,source)<=reach;
 }
+/** The creature acts in the reach of the other one, or leaves a square in it during its move. */
+export const passesReach=(m,c,weapon)=>(m.movementPath??[m.token]).some(position=>canReachEnemy(position,c.token,c.actor,weapon));
 export const heldItems=(a,s,t)=>items(a).filter(i=>(i.handsHeld??i.system?.equipped?.handsHeld??0)>0&&(slug(i)===s||i.category===s)&&(!t||traits(i).includes(t)));
 export function hasReaction(combatant,actionName){return Boolean(combatant&&context?.available(combatant,actionName??context?.ruleId));}
 export const characterWithReaction=name=>(game.combat?.turns??[]).filter(c=>isActorCharacter(c.actor)&&hasReaction(c,name));

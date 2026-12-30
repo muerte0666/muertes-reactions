@@ -79,6 +79,25 @@ test('monsters are offered the reactions that only looked at the party', async (
   noErrors();
 });
 
+test('a creature that passes through the reach leaves a square in it', async () => {
+  for (const slug of ['stand-still', 'shoving-sweep', 'reflexive-courage', 'implements-interruption']) {
+    const s = await scene(reaction(slug, {'shoving-sweep': 'An enemy within your reach leaves a square during a move action it\'s using.', 'implements-interruption': 'The target of your Exploit Vulnerability uses a concentrate, manipulate, or move action, or leaves a square during a move action it\'s using.'}[slug] ?? 'A creature within your reach uses a move action or leaves a square during a move action it\'s using.', {type: 'feat'}),
+      {pc: true, items: [{type: 'effect', slug: 'spell-effect-courageous-anthem'}]});
+    s.foe.actor.items.push(item({type: 'effect', slug: 'effect-exploit-vulnerability'}, s.foe.actor));
+    // The squares between two points are only known on a square grid.
+    canvas.grid.isGridless = false;
+    canvas.grid.getDirectPath = ([a, b]) => { const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) / 100; return Array.from({length: n + 1}, (_, i) => ({i: a.y / 100 + (b.y - a.y) / 100 * i / n, j: a.x / 100 + (b.x - a.x) / 100 * i / n})); };
+    canvas.grid.getTopLeftPoint = p => 'j' in p ? {x: p.j * 100, y: p.i * 100} : {x: p.x, y: p.y};
+    try {
+      await move(s.foe, 5, 5, 'step'); await move(s.foe, 5, 9);
+      assert.deepEqual(offered(s.me), [], `${slug}: far away`);
+      await move(s.foe, 1, -5, 'step'); await move(s.foe, 1, 5);
+      assert.deepEqual(offered(s.me), [slug]);
+    } finally { canvas.grid.isGridless = true; }
+  }
+  noErrors();
+});
+
 test('old homebrew reactions are found and wait for review, they are not switched on by themselves', async () => {
   await table();
   const {migrateReferenceSettings} = await import('../scripts/settings.js');
