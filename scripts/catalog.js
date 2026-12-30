@@ -156,6 +156,12 @@ export async function scanPacks(packs,onProgress=()=>{}){
   return {found,errors,checked};
 }
 
+// Built once: this check runs for every reaction on every event.
+const SAVE_TERMS=['fortitude','reflex','will'].map(x=>[x,new RegExp('\\b'+x+' (?:save|saving throw)')]);
+const DAMAGE_TERMS=['acid','bleed','bludgeoning','cold','electricity','fire','force','mental','piercing','poison','slashing','sonic','spirit','vitality','void'].map(x=>[x,new RegExp('\\b'+x+' damage')]);
+const EFFECT_TERMS=['emotion','fear','mental','auditory','visual','death','incapacitation','unholy','holy','magical','divine','arcane','occult','primal','poison','disease'].map(x=>[x,new RegExp('\\b'+x+'(?: trait| effect| spell)|effect with (?:the )?'+x+'(?: or| trait)')]);
+const named=(terms,t)=>terms.filter(([,re])=>re.test(t)).map(([x])=>x);
+
 // Shared qualifiers apply to generic and reference candidates. Missing evidence never
 // establishes a damage type, effect trait, attack mode, or mounted relationship.
 export function triggerRejection(p,event,owner){
@@ -188,7 +194,7 @@ export function triggerRejection(p,event,owner){
     return 'Requires a Grapple, unarmed Strike, or non-reach melee Strike';
   }
   if(event.kind==='save'){
-    const saves=['fortitude','reflex','will'].filter(x=>new RegExp('\\b'+x+' (?:save|saving throw)').test(t));
+    const saves=named(SAVE_TERMS,t);
     if(saves.length&&!saves.includes(event.saveType))return 'Requires the named saving throw';
   }
   if(/\byou(?: are| were|'re| would be| is) (?:the target|targeted|hit|critically hit)|\b(?:hits?|strikes?) you\b/.test(t)&&event.kind==='attack'&&!targeted)return 'Requires the reacting creature to be the target';
@@ -209,15 +215,13 @@ export function triggerRejection(p,event,owner){
     if(p.id==='battering-frill'&&!['melee','weapon'].includes(event.item?.type)&&!options.includes('action:strike'))return 'Requires a Strike';
   }
   const damage=event.damageTypes??[];
-  const types=['acid','bleed','bludgeoning','cold','electricity','fire','force','mental','piercing','poison','slashing','sonic','spirit','vitality','void'];
-  const required=types.filter(x=>new RegExp('\\b'+x+' damage').test(t));
+  const required=named(DAMAGE_TERMS,t);
   if(/physical damage/.test(t)&&!damage.some(x=>['physical','bludgeoning','piercing','slashing'].includes(x)))return 'Requires physical damage';
   const spellAlternative=/\bor (?:with )?an? spell\b/.test(t)&&(event.item?.type==='spell'||ts.includes('spell'))&&(()=>{const need=/spell that has the ([a-z-]+) trait/.exec(t)?.[1];return !need||ts.includes(need);})();
   // "dies or takes bleed damage": a death needs no damage type.
   const deathAlternative=/\bdies or\b/.test(t)&&(event.kind==='death'||event.zeroHP);
   if(required.length&&!required.some(x=>damage.includes(x))&&!spellAlternative&&!deathAlternative)return 'Required damage type missing: '+required.join(' or ');
-  const effectTraits=['emotion','fear','mental','auditory','visual','death','incapacitation','unholy','holy','magical','divine','arcane','occult','primal','poison','disease'];
-  const qualifiers=effectTraits.filter(x=>new RegExp('\\b'+x+'(?: trait| effect| spell)|effect with (?:the )?'+x+'(?: or| trait)').test(t));
+  const qualifiers=named(EFFECT_TERMS,t);
   if(qualifiers.length&&!(/\bor\b/.test(t)?qualifiers.some(x=>ts.includes(x)):qualifiers.every(x=>ts.includes(x))))return 'Required effect trait missing: '+qualifiers.join(' or ');
   if(/critical(?:ly)? fail(?:ure|s)?/.test(t)&&!/(?:or|and) (?:critically )?fail|(?:n't|not) critically fail/.test(t)&&event.outcome!=='criticalFailure')return 'Requires a critical failure';
   if(/ranged (?:weapon )?(?:strike|attack)/.test(t)&&!/(?:ranged|melee)(?: weapon)? (?:or|and) (?:ranged|melee)/.test(t)&&!/manipulate|move action/.test(t)&&!(event.item?.isRanged===true||options.includes('item:ranged')||event.message?.flags?.pf2e?.context?.domains?.includes('ranged-attack-roll')))return 'Requires a ranged attack';
