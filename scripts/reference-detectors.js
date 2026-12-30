@@ -43,7 +43,7 @@ async function ringBell(message) {
         }
         if (isActorCharacter(message?.actor)) {
             characterWithReaction()
-                .filter(a => a.actorId !== message?.actor._id)
+                .filter(a => a.actor?.uuid !== message.actor?.uuid)
                 .forEach(cc => {
                     const rb = actorAction(cc?.actor, "ring-bell");
                     if (rb
@@ -102,7 +102,7 @@ async function amuletsAbeyance(message) {
         //ally damaged
         if (message?.target) {
             (isTargetCharacter(message) ? characterWithReaction() : npcWithReaction())
-                .filter(a => a?.actor?.id !== message?.target?.actor._id)
+                .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                 .forEach(cc => {
                     if (getEnemyDistance(message.target?.token, cc.token) <= 15 && hasExploitVulnerabilityEffect(message.actor, cc.actor)) {
                         const aab = actorAction(cc.actor, "amulets-abeyance");
@@ -120,7 +120,7 @@ async function retributiveStrike(message) {
         //ally damaged
         if (message?.target) {
             (isTargetCharacter(message) ? characterWithReaction() : npcWithReaction())
-            .filter(a=>a?.actor?.id !== message?.target?.actor._id)
+            .filter(a=>a.actor?.uuid !== message.target?.actor?.uuid)
             .forEach(cc => {
                 if (getEnemyDistance(message.target?.token, cc.token) <= 15 && getEnemyDistance(message.token, cc.token) <= 15) {
                     const retributivestrike = actorAction(cc.actor, "retributive-strike");
@@ -138,7 +138,7 @@ async function denierOfDestruction(message) {
         //ally damaged
         if (message?.target) {
             (isTargetCharacter(message) ? characterWithReaction() : npcWithReaction())
-                .filter(a => a?.actor?.id !== message?.target?.actor._id)
+                .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                 .forEach(cc => {
                     if (getEnemyDistance(message.target?.token, cc.token) <= 30) {
                         const dod = actorAction(cc.actor, "denier-of-destruction");
@@ -156,7 +156,7 @@ async function glimpseOfRedemption(message) {
         //ally damaged
         if (message?.target) {
             (isTargetCharacter(message) ? characterWithReaction() : npcWithReaction())
-                .filter(a => a?.actor?.id !== message?.target?.actor._id)
+                .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                 .forEach(cc => {
                     let radius = 15;
                     if (foundry.utils.isNewerVersion(game.version, 12)) {
@@ -181,7 +181,7 @@ async function flashOfGrandeur(message) {
         //ally damaged
         if (message?.target) {
             (isTargetCharacter(message) ? characterWithReaction() : npcWithReaction())
-                .filter(a => a?.actor?.id !== message?.target?.actor._id)
+                .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                 .forEach(cc => {
                     let radius = 15;
                     if (foundry.utils.isNewerVersion(game.version, 12)) {
@@ -206,7 +206,7 @@ async function liberatingStep(message) {
         //ally damaged
         if (message?.target) {
             (isTargetCharacter(message) ? characterWithReaction() : npcWithReaction())
-                .filter(a => a?.actor?.id !== message?.target?.actor._id)
+                .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                 .forEach(cc => {
                     if (getEnemyDistance(message.target?.token, cc.token) <= 15 && getEnemyDistance(message.token, cc.token) <= 15) {
                         const liberatingstep = actorAction(cc.actor, "liberating-step");
@@ -219,7 +219,7 @@ async function liberatingStep(message) {
     } else if (messageType(message, 'skill-check')) {
         if (isTargetCharacter(message) && anySuccessMessageOutcome(message)) {
             characterWithReaction()
-                .filter(a => a?.actor?.id !== message?.target?.actor._id)
+                .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                 .forEach(cc => {
                     if (message?.flags?.pf2e?.context?.options.find(bb => bb === "action:grapple")) {
                         if (getEnemyDistance(message.target?.token, cc.token) <= 15 && getEnemyDistance(message.token, cc.token) <= 15) {
@@ -418,7 +418,7 @@ async function opportuneBackstab(message) {
     }
 
     characterWithReaction()
-        .filter(a => a.actorId !== message?.actor?._id)
+        .filter(a => a.actor?.uuid !== message.actor?.uuid)
         .forEach(cc => {
             const opportune_backstab = actorFeat(cc.actor, "opportune-backstab");
             if (opportune_backstab && canReachEnemy(message.target?.token, cc.token, cc.actor)) {
@@ -516,7 +516,7 @@ async function cleave(message) {
                 if (message.target?.actor.system.attributes.hp.value <= Number(message.rolls?.[0]?.total??0)) {
 
                     const adjEnemies = game.combat?.turns?.filter(a => a.actor && !isActorCharacter(a.actor))
-                        .filter(a => a.actorId !== message?.target?.actor._id)
+                        .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                         .filter(a => adjacentEnemy(message.target?.token, a.token))
                         .filter(a => a.actor?.system?.attributes?.hp?.value > 0);
 
@@ -678,7 +678,7 @@ async function accompany(message) {
         if (message?.item && isActorCharacter(message?.actor)) {
             if (!message?.item?.isCantrip) {
                 characterWithReaction()
-                    .filter(a => a.actorId !== message?.actor?._id)
+                    .filter(a => a.actor?.uuid !== message.actor?.uuid)
                     .filter(a => getEnemyDistance(message.token, a.token) <= 30)
                     .forEach(cc => {
                         const accompany = actorFeat(cc.actor, "accompany");
@@ -698,7 +698,7 @@ async function spellRelay(message) {
             spellRange = spellRange ? spellRange[0] : 0;
 
             characterWithReaction()
-                .filter(a => a.actorId !== message?.actor?._id)
+                .filter(a => a.actor?.uuid !== message.actor?.uuid)
                 .filter(a => getEnemyDistance(message.token, a.token) <= spellRange)
                 .forEach(cc => {
                     const spell_relay = actorFeat(cc.actor, "spell-relay");
@@ -815,7 +815,7 @@ async function fakeOut(message) {
         || (messageType(message, 'attack-roll') && isActorCharacter(message?.actor))
     ) {
         characterWithReaction()
-            .filter(a => a.actorId !== message?.actor?._id)
+            .filter(a => a.actor?.uuid !== message.actor?.uuid)
             .forEach(cc => {
                 const fake_out = actorFeat(cc?.actor, "fake-out");
                 if (fake_out) {
@@ -850,7 +850,7 @@ async function rapidResponse(message) {
             // ally
             if (isActorCharacter(message?.actor)) {
                 characterWithReaction()
-                    .filter(a => a.actorId !== message?.actor?._id)
+                    .filter(a => a.actor?.uuid !== message.actor?.uuid)
                     .forEach(cc => {
                         const rapid_response = actorFeat(cc.actor, "rapid-response");
                         if (rapid_response) {
@@ -868,7 +868,7 @@ async function no(message) {
             // ally
             if (isActorCharacter(message?.actor)) {
                 characterWithReaction()
-                    .filter(a => a.actorId !== message?.actor?._id)
+                    .filter(a => a.actor?.uuid !== message.actor?.uuid)
                     .forEach(cc => {
                         const no = actorFeat(cc.actor, "no");
                         if (no && message?.actor?.combatant && getEnemyDistance(message.token, cc.token) <= 60) {
@@ -1265,7 +1265,7 @@ async function guardiansDeflectionFighter(message) {
 
             if (rr.degreeOfSuccess !== newR) {
                 characterWithReaction()
-                    .filter(a => a?.actor?.id !== message?.target?.actor._id)
+                    .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                     .filter(cc => canReachEnemy(message?.target?.token, cc.token, cc.actor))
                     .forEach(cc => {
                         const guardians_def = actorFeat(cc.actor, "guardians-deflection-fighter");
@@ -1286,7 +1286,7 @@ async function guardiansDeflectionSwashbuckler(message) {
 
             if (rr.degreeOfSuccess !== newR) {
                 characterWithReaction()
-                    .filter(a => a?.actor?.id !== message?.target?.actor._id)
+                    .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
                     .filter(cc => canReachEnemy(message?.target?.token, cc.token, cc.actor))
                     .forEach(cc => {
                         const guardians_def = actorFeat(cc.actor, "guardians-deflection-swashbuckler");
@@ -1312,7 +1312,7 @@ async function shieldWardenFighter(message) {
     }
 
     characterWithReaction()
-        .filter(a => a.actorId !== message?.actor?._id)
+        .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
         .filter(a => hasEffect(a.actor, "effect-raise-a-shield"))
         .filter(a => adjacentEnemy(message.target?.token, a.token))
         .forEach(cc => {
@@ -1336,7 +1336,7 @@ async function shieldWardenChampion(message) {
     }
 
     characterWithReaction()
-        .filter(a => a.actorId !== message?.actor?._id)
+        .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
         .filter(a => hasEffect(a.actor, "effect-raise-a-shield"))
         .filter(a => adjacentEnemy(message.target?.token, a.token))
         .forEach(cc => {
@@ -1470,7 +1470,7 @@ function interceptAttack(message) {
     }
 
     characterWithReaction()
-        .filter(a => a.actorId !== message?.target?.actor._id)
+        .filter(a => a.actor?.uuid !== message.target?.actor?.uuid)
         .filter(a => getEnemyDistance(message.target.token, a.token) <= 10)
         .forEach(cc => {
             const ia = actorAction(cc.actor, "intercept-attack");

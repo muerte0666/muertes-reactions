@@ -46,6 +46,24 @@ test('monsters have the reactions of feats as actions, and characters those of a
   noErrors();
 });
 
+test('two monsters of one kind are allies of each other', async () => {
+  await table();
+  const glimpse = reaction('glimpse-of-redemption', 'An enemy damages your ally, and both are in your champion\'s aura');
+  const hero = creature({name: 'Hero', pc: true, x: 1}), guard = creature({name: 'Guard', x: 0, items: [glimpse], auras: [{slug: 'champions-aura', radius: 15}]});
+  const twin = creature({name: 'Guard', base: guard, x: 0, y: 1, items: [glimpse], auras: [{slug: 'champions-aura', radius: 15}]});
+  assert.equal(guard.actor.id, twin.actor.id, 'unlinked tokens share the id of their actor');
+  await start(fight(hero, guard, twin));
+  await damage(hero, twin, strikeItem(hero));
+  assert.deepEqual([offered(guard), offered(twin)], [['glimpse-of-redemption'], []]);
+  noErrors();
+});
+
+test('Shield Warden protects an ally, not its owner', async () => {
+  const s = await scene(reaction('shield-warden-fighter', '', {type: 'feat', system: {actionType: {value: 'passive'}}}), {pc: true, items: [{type: 'effect', slug: 'effect-raise-a-shield'}]});
+  await damage(s.foe, s.me, s.claw); assert.deepEqual(offered(s.me), []);
+  await damage(s.foe, s.ally, s.claw); assert.deepEqual(offered(s.me), ['shield-warden-fighter']);
+});
+
 test('old homebrew reactions are found and wait for review, they are not switched on by themselves', async () => {
   await table();
   const {migrateReferenceSettings} = await import('../scripts/settings.js');
