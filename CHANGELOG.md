@@ -1,3 +1,9 @@
+## 14.1.5
+
+Thanks to Umek for contributing this change.
+
+- Open Home after an update for GMs only. Players still see it with **Show Home every startup**.
+
 ## 14.1.0
 
 Thanks to Umek for reviewing Reactions and contributing fixes and test coverage.
