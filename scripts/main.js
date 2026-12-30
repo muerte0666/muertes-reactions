@@ -26,7 +26,7 @@ Hooks.once('ready',safe(async()=>{
   if(!game.mrx.enabled)return;
   await migrateReferenceSettings();
   await sweepPrompts();
-  if(activeGM()&&game.combat?.started)await serialize(async()=>{await initializeCombat(game.combat);await advanceTurn(game.combat);for(const c of game.combat.combatants)await syncIndicator(c);});
+  if(activeGM()&&game.combat?.started)await serialize(async()=>{await initializeCombat(game.combat);await advanceTurn(game.combat);for(const c of game.combat.combatants)await syncIndicator(c);previousTurn={key:turnKey(game.combat),actor:game.combat.combatant?.actor,token:game.combat.combatant?.token};});
   if(activeGM()){
     const name="Muerte's Reactions — Home";
     for(const [label,action,img] of [['Spend Reaction','spend','icons/svg/sword.svg'],['Restore Reaction','restore','icons/svg/regen.svg']]){
@@ -56,6 +56,12 @@ Hooks.on('updateCombat',safe((combat,change)=>serialize(async()=>{
   if(combat.combatant?.actor&&priorKey!==turnKey(combat))await processEvent({id:`start:${turnKey(combat)}`,kind:'turn-start',actor:combat.combatant.actor,token:combat.combatant.token});
   previousTurn={key:turnKey(combat),actor:combat.combatant?.actor,token:combat.combatant?.token};
 })));
+// Every client tracks whose turn it is, so a GM who becomes the active GM mid-combat (the previous one disconnected)
+// can still emit the turn-end event for the creature that was acting.
+Hooks.on('updateCombat',(combat,change)=>{
+  if(activeGM()||!game.mrx?.enabled||!combat.started||!['turn','round'].some(k=>Object.hasOwn(change,k)))return;
+  previousTurn={key:turnKey(combat),actor:combat.combatant?.actor,token:combat.combatant?.token};
+});
 Hooks.on('createCombatant',safe(c=>serialize(async()=>{if(activeGM()&&enabled()&&c.parent.started)await initializeCombat(c.parent);} )));
 Hooks.on('updateCombatant',safe((c,change)=>serialize(async()=>{
   if(activeGM()&&enabled()&&c.parent?.started&&change.defeated===true&&c.actor)await processEvent({id:`death:${c.uuid}:${game.time.worldTime}`,kind:'death',actor:c.actor,token:c.token});

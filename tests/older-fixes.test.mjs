@@ -80,3 +80,21 @@ test('a prompt whose time ran out during a reload is deleted, one with time left
 });
 
 const ending = () => reaction('last-word', 'Your turn ends.');
+test('the end of a turn that began before a reload is noticed', async () => {
+  await table();
+  const hero = creature({name: 'Hero', pc: true, owner: player, items: [ending()]}), foe = creature({name: 'Orc', x: 1});
+  const combat = fight(hero, foe); Object.assign(combat, {started: true, round: 1, turn: 0});
+  await reload(); await nextTurn(combat);
+  assert.deepEqual(offered(hero), ['last-word']);
+  noErrors();
+});
+
+test('the end of a turn is noticed when the active GM left during it', async () => {
+  await table();
+  const hero = creature({name: 'Hero', pc: true, owner: player, items: [ending()]}), foe = creature({name: 'Orc', x: 1});
+  const combat = fight(hero, foe);
+  game.users.activeGM = gm2; await start(combat, false); game.users.activeGM = gm;
+  await nextTurn(combat);
+  assert.deepEqual(offered(hero), ['last-word']);
+  noErrors();
+});
