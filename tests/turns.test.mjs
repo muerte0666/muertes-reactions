@@ -168,3 +168,14 @@ test('the turn of one fight does not end in another', async () => {
   assert.deepEqual(offered(b), ['biting-snakes']);
   noErrors();
 });
+
+test('a player\'s client leaves the end of a fight to the GM', async () => {
+  await table();
+  const hero = creature({name: 'Hero', pc: true, owner: player}), foe = creature({name: 'Orc', x: 1});
+  const combat = fight(hero, foe); await start(combat);
+  await hero.actor.createEmbeddedDocuments('Item', [{name: 'Holding Smoke', type: 'effect', flags: {[ID]: {eatFire: {at: 1}}}}]); await settle();
+  game.user = player;
+  await combat.delete(); await settle(); game.user = gm;
+  assert.equal(hero.actor.items.length, 1, 'the player deleted nothing');
+  noErrors();
+});
